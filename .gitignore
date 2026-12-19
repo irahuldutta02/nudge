@@ -47,3 +47,9 @@ keystore.properties
 *.keystore
 *.jks
 local.properties
+
+# Gradle output inside the local Expo module
+modules/*/android/build/
+modules/*/android/.gradle/
+.gradle/
+.cxx/
