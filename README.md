@@ -1,2 +1,109 @@
-# nudge
-Smart alarm app with grouped alarms and calendar-based scheduling.
+<div align="center">
+
+<img src="assets/readme/icon.png" width="160" height="160" alt="Nudge app icon">
+
+<h1>Nudge</h1>
+
+<p>An alarm clock that rings when it should, and gets out of the way when it shouldn't.</p>
+
+[![Latest release](https://img.shields.io/github/v/release/irahuldutta02/nudge?style=flat-square&label=release)](https://github.com/irahuldutta02/nudge/releases/latest)
+![Android 15 or later](https://img.shields.io/badge/Android-15%2B-3DDC84?style=flat-square&logo=android&logoColor=white)
+![Built with Expo](https://img.shields.io/badge/Expo-React%20Native-000020?style=flat-square&logo=expo&logoColor=white)
+![Kotlin](https://img.shields.io/badge/Kotlin-native%20alarm%20engine-7F52FF?style=flat-square&logo=kotlin&logoColor=white)
+
+**[Download for Android](https://github.com/irahuldutta02/nudge/releases/latest)**
+
+</div>
+
+Nudge is an Android alarm app with repeats that fit real life and groups that ring several alarms in a row. Alarms ring with the app closed, with the phone asleep and after a restart. It works offline, and it only goes online when you ask it to check for an update. No account, no analytics.
+
+## Install
+
+1. Download the `.apk` from the [latest release](https://github.com/irahuldutta02/nudge/releases/latest).
+2. Open it. If Android asks, allow installs from your browser or file manager.
+3. Open Nudge and follow the short setup. It asks for the four permissions alarms need, one at a time.
+
+> [!NOTE]
+> Nudge is installed from a file rather than the Play Store, so Android shows an "unknown app" prompt the first time. Updates must be signed with the same key as the version you have installed.
+
+Nudge needs Android 15 (API 35) or later.
+
+## Features
+
+### Alarms
+
+| Feature              | What it does                                                                                                                                                                                     |
+| :------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| **Reliable ringing** | Alarms use `AlarmManager.setAlarmClock`, so they fire in Doze and after the app is swiped away. A boot, clock and time zone receiver re-registers them.                                          |
+| **Flexible repeats** | Once, daily, weekly, monthly, yearly or custom dates. Repeat every N days, weeks, months or years, with an optional end date. A 31st-of-the-month alarm rings on the last day of shorter months. |
+| **Skip next**        | Skip one occurrence of a repeating alarm without editing it, and undo it.                                                                                                                        |
+| **Ring styles**      | Full screen over the lock screen, a heads-up notification, or silent. Sound, vibration and snooze are set per alarm.                                                                             |
+| **Test alarm**       | Ring one in 10 seconds from Settings to see how a real alarm behaves.                                                                                                                            |
+
+### Groups
+
+| Feature                   | What it does                                                                        |
+| :------------------------ | :---------------------------------------------------------------------------------- |
+| **Generate alarms**       | Create N alarms at a set interval, such as a wake-up sequence every 10 minutes.     |
+| **Group existing alarms** | Put alarms you already have into a group.                                           |
+| **Control together**      | Switch a whole group on or off, or dismiss the rest of today for every alarm in it. |
+
+### Everywhere
+
+- **Updates inside the app.** Check for a newer release in Settings, see what changed, and install it without leaving Nudge.
+- **Backup and restore** to a versioned JSON file through the system file picker. Replace everything or merge into what you have.
+- **Material You** colors that follow the system light and dark theme and your wallpaper palette.
+- **Phone-maker tips** in Settings for Xiaomi and other phones that stop background apps.
+
+## Permissions
+
+Alarms cannot work reliably without these, so Nudge asks for all four at first launch and tells you plainly if one is turned off later.
+
+| Permission           | Used for                                                                 |
+| :------------------- | :----------------------------------------------------------------------- |
+| Notifications        | The alarm notification with Snooze and Dismiss, and missed-alarm notices |
+| Alarms & reminders   | Ringing at the exact minute you chose                                    |
+| Full-screen alerts   | Lighting up the screen and ringing over the lock screen                  |
+| Unrestricted battery | Keeping alarms alive after the app is closed or the phone idles          |
+
+Two more permissions are used only for updates: **Internet**, to reach GitHub when you tap Check for updates, and **Install unknown apps**, which Android asks you to allow the first time you install an update.
+
+## Privacy
+
+Your alarms stay on your phone. Nudge has no account, ads or analytics, and sends none of your data anywhere. Backups are files you create and move yourself.
+
+The only time Nudge goes online is when you tap **Check for updates** in Settings. It then asks GitHub for the latest release, and if you choose to install it, downloads the file, checks its SHA-256 against the one published with the release, and hands it to Android's installer. Android only accepts the update if it is signed with the same key as the version you have.
+
+## Build from source
+
+You need Node, JDK 17 and the Android SDK (platform 35). The native `android/` folder is generated by Expo and is not committed.
+
+```sh
+git clone https://github.com/irahuldutta02/nudge.git
+cd nudge
+npm install
+./scripts/setup-signing.sh   # once: creates a local keystore
+npm run build:apk
+```
+
+The signed `nudge-preview.apk` and `.aab` are written to `release/`. Keep the keystore backed up: Android only updates an app signed with the same key. Set `AAB=0` to skip the bundle.
+
+To publish a release, run `npm run release -- patch` (or `minor`, `major`, `X.Y.Z`). It bumps the version, builds, writes a `.sha256` for each file, and asks before it commits, tags, pushes or uploads anything. Add `--dry-run` to only print the plan.
+
+### Develop
+
+Nudge uses custom native code, so Expo Go does not work. Use a development build.
+
+```sh
+npm run prebuild   # generate android/
+npm run android    # build and run on a device or emulator
+npm run lint
+npm test
+npm run format
+```
+
+The app is React Native with Expo Router, in JavaScript only. Alarm logic that needs tests is plain JS (`src/features/alarms/nextTrigger.js`, `src/features/groups/generate.js`, `src/features/backup/backup.js`). The alarm engine is Kotlin in `modules/nudge-native`: the SQLite database, scheduler, receivers, ring service and ring screen live there, so alarms run without the JS runtime. `NextTrigger.kt` mirrors `nextTrigger.js`.
+
+## Author
+
+Built by **Rahul Dutta** · [rahultech.in](https://rahultech.in) · [LinkedIn](https://www.linkedin.com/in/irahuldutta02)

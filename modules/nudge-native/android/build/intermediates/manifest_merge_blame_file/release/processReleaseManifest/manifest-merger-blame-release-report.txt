@@ -1,0 +1,78 @@
+1<?xml version="1.0" encoding="utf-8"?>
+2<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+3    package="expo.modules.nudgenative" >
+4
+5    <uses-sdk android:minSdkVersion="35" />
+5-->INJECTED
+5-->INJECTED
+6
+7    <application>
+7-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:2:3-30:17
+8        <receiver
+8-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:3:5-72
+9            android:name="expo.modules.nudgenative.AlarmReceiver"
+9-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:3:15-44
+10            android:exported="false" />
+10-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:3:45-69
+11        <receiver
+11-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:4:5-74
+12            android:name="expo.modules.nudgenative.InstallReceiver"
+12-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:4:15-46
+13            android:exported="false" />
+13-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:4:47-71
+14        <receiver
+14-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:6:5-14:16
+15            android:name="expo.modules.nudgenative.BootReceiver"
+15-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:6:15-43
+16            android:exported="true" >
+16-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:6:44-67
+17            <intent-filter>
+17-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:7:7-13:23
+18                <action android:name="android.intent.action.BOOT_COMPLETED" />
+18-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:8:9-71
+18-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:8:17-68
+19                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+19-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:9:9-76
+19-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:9:17-73
+20                <action android:name="android.intent.action.TIME_SET" />
+20-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:10:9-65
+20-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:10:17-62
+21                <action android:name="android.intent.action.TIMEZONE_CHANGED" />
+21-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:11:9-73
+21-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:11:17-70
+22                <action android:name="android.app.action.SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED" />
+22-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:12:9-99
+22-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:12:17-96
+23            </intent-filter>
+24        </receiver>
+25
+26        <service
+26-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:16:5-19:55
+27            android:name="expo.modules.nudgenative.RingService"
+27-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:17:7-34
+28            android:exported="false"
+28-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:18:7-31
+29            android:foregroundServiceType="mediaPlayback" />
+29-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:19:7-52
+30
+31        <activity
+31-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:21:5-29:72
+32            android:name="expo.modules.nudgenative.RingActivity"
+32-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:22:7-35
+33            android:excludeFromRecents="true"
+33-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:24:7-40
+34            android:exported="false"
+34-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:23:7-31
+35            android:launchMode="singleTask"
+35-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:25:7-38
+36            android:showWhenLocked="true"
+36-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:26:7-36
+37            android:taskAffinity=""
+37-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:27:7-30
+38            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
+38-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:29:7-69
+39            android:turnScreenOn="true" />
+39-->/Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/AndroidManifest.xml:28:7-34
+40    </application>
+41
+42</manifest>

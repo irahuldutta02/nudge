@@ -1,0 +1,9 @@
+expo.modules.nudgenative.nudge-native-pngs-0 /Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/build/generated/res/pngs/debug
+expo.modules.nudgenative.nudge-native-updated_navigation_xml-1 /Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/build/generated/updated_navigation_xml/debug
+expo.modules.nudgenative.nudge-native-mergeDebugResources-2 /Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/build/intermediates/incremental/debug/mergeDebugResources/merged.dir
+expo.modules.nudgenative.nudge-native-mergeDebugResources-3 /Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/build/intermediates/incremental/debug/mergeDebugResources/stripped.dir
+expo.modules.nudgenative.nudge-native-debug-4 /Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/build/intermediates/merged_res/debug/mergeDebugResources
+expo.modules.nudgenative.nudge-native-debug-5 /Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/build/intermediates/packaged_res/debug/packageDebugResources
+expo.modules.nudgenative.nudge-native-debug-6 /Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/debug/res
+expo.modules.nudgenative.nudge-native-main-7 /Users/rahuldutta/Code/irahuldutta02/nudge/modules/nudge-native/android/src/main/res
+gradleHome-0 /Users/rahuldutta/.gradle

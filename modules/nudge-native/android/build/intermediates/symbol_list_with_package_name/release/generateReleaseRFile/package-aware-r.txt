@@ -1,0 +1,2 @@
+expo.modules.nudgenative
+drawable ic_stat_nudge

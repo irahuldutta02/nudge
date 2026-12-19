@@ -1,0 +1,137 @@
+package expo.modules.nudgenative
+
+import android.content.Context
+import org.json.JSONArray
+import org.json.JSONObject
+
+/** Every alarm and group mutation goes through here so the database and AlarmManager never disagree. */
+object AlarmStore {
+  fun listJson(ctx: Context): String {
+    val now = System.currentTimeMillis()
+    val db = AlarmDb.get(ctx)
+    val alarms = JSONArray()
+    for (a in db.alarms()) {
+      alarms.put(a.toJson().put("next", NextTrigger.compute(a, now) ?: JSONObject.NULL))
+    }
+    val groups = JSONArray()
+    for (g in db.groups()) groups.put(g.toJson())
+    return JSONObject().put("alarms", alarms).put("groups", groups).toString()
+  }
+
+  /** Saves an edited alarm. Editing clears any snooze or skip, since they referred to the old time. */
+  fun save(ctx: Context, input: Alarm): Long {
+    val a = input.copy(snoozedUntil = 0, skipDate = null)
+    val id = AlarmDb.get(ctx).upsertAlarm(a)
+    val saved = a.copy(id = id)
+    if (saved.enabled) AlarmScheduler.schedule(ctx, saved) else AlarmScheduler.cancel(ctx, id)
+    return id
+  }
+
+  fun delete(ctx: Context, id: Long) {
+    AlarmScheduler.cancel(ctx, id)
+    AlarmDb.get(ctx).deleteAlarm(id)
+  }
+
+  fun setEnabled(ctx: Context, id: Long, enabled: Boolean) {
+    val db = AlarmDb.get(ctx)
+    val a = db.alarm(id) ?: return
+    val updated = a.copy(enabled = enabled, snoozedUntil = 0, skipDate = null)
+    db.upsertAlarm(updated)
+    if (enabled) AlarmScheduler.schedule(ctx, updated) else AlarmScheduler.cancel(ctx, id)
+  }
+
+  /** Skips (or un-skips) the next occurrence of a repeating alarm. */
+  fun skipNext(ctx: Context, id: Long, skip: Boolean) {
+    val db = AlarmDb.get(ctx)
+    val a = db.alarm(id) ?: return
+    if (!a.isRepeating) return
+    val updated = if (skip) {
+      val next = NextTrigger.occurrence(a.copy(skipDate = null), System.currentTimeMillis())
+      a.copy(skipDate = next?.let { NextTrigger.dateOf(it) })
+    } else {
+      a.copy(skipDate = null)
+    }
+    db.upsertAlarm(updated)
+    AlarmScheduler.schedule(ctx, updated)
+  }
+
+  fun snooze(ctx: Context, id: Long) {
+    val db = AlarmDb.get(ctx)
+    val a = db.alarm(id) ?: return
+    if (a.snoozeMinutes <= 0) return
+    val updated = a.copy(enabled = true, snoozedUntil = System.currentTimeMillis() + a.snoozeMinutes * 60_000L)
+    db.upsertAlarm(updated)
+    AlarmScheduler.schedule(ctx, updated)
+  }
+
+  fun saveGroup(ctx: Context, g: AlarmGroup): Long = AlarmDb.get(ctx).upsertGroup(g)
+
+  /** Creates a group with its alarms in one go (used by "generate N alarms"). Returns the group id. */
+  fun createGroupWithAlarms(ctx: Context, group: AlarmGroup, alarms: List<Alarm>): Long {
+    val gid = AlarmDb.get(ctx).upsertGroup(group.copy(id = 0))
+    for (a in alarms) save(ctx, a.copy(id = 0, groupId = gid, enabled = true))
+    return gid
+  }
+
+  fun deleteGroup(ctx: Context, id: Long, deleteAlarms: Boolean) {
+    val db = AlarmDb.get(ctx)
+    for (a in db.alarms().filter { it.groupId == id }) {
+      if (deleteAlarms) delete(ctx, a.id) else db.upsertAlarm(a.copy(groupId = null))
+    }
+    db.deleteGroupRow(id)
+  }
+
+  fun setGroupEnabled(ctx: Context, id: Long, enabled: Boolean) {
+    val db = AlarmDb.get(ctx)
+    val g = db.groups().firstOrNull { it.id == id } ?: return
+    db.upsertGroup(g.copy(enabled = enabled))
+    for (a in db.alarms().filter { it.groupId == id }) setEnabled(ctx, a.id, enabled)
+  }
+
+  fun assign(ctx: Context, ids: List<Long>, groupId: Long?) {
+    val db = AlarmDb.get(ctx)
+    for (id in ids) db.alarm(id)?.let { db.upsertAlarm(it.copy(groupId = groupId)) }
+  }
+
+  /**
+   * "Dismiss all remaining in group today": every member that would still ring today is skipped for
+   * today (one-time alarms are switched off), and a ring in progress from this group is stopped.
+   * Returns how many alarms were affected.
+   */
+  fun dismissGroupToday(ctx: Context, id: Long): Int {
+    val db = AlarmDb.get(ctx)
+    val now = System.currentTimeMillis()
+    val today = NextTrigger.dateOf(now)
+    var count = 0
+    for (a in db.alarms().filter { it.groupId == id && it.enabled }) {
+      val next = NextTrigger.compute(a, now) ?: continue
+      if (NextTrigger.dateOf(next) != today) continue
+      count++
+      val updated = if (a.isRepeating) {
+        a.copy(skipDate = today, snoozedUntil = 0)
+      } else {
+        a.copy(enabled = false, snoozedUntil = 0)
+      }
+      db.upsertAlarm(updated)
+      AlarmScheduler.schedule(ctx, updated)
+    }
+    val ringing = RingService.ringingId
+    if (ringing != null && db.alarm(ringing)?.groupId == id) RingService.dismiss(ctx)
+    return count
+  }
+
+  /** After an alarm rings: clear stale skip/snooze, schedule the next occurrence, retire one-timers. */
+  fun afterFire(ctx: Context, alarm: Alarm) {
+    val db = AlarmDb.get(ctx)
+    val now = System.currentTimeMillis()
+    val today = NextTrigger.dateOf(now)
+    val cleaned = alarm.copy(
+      snoozedUntil = 0,
+      skipDate = alarm.skipDate?.takeIf { it > today },
+    )
+    val next = NextTrigger.compute(cleaned, now)
+    val final = if (next == null) cleaned.copy(enabled = false) else cleaned
+    db.upsertAlarm(final)
+    if (next != null) AlarmScheduler.schedule(ctx, final) else AlarmScheduler.cancel(ctx, final.id)
+  }
+}
