@@ -3,7 +3,7 @@
     "name": "Nudge",
     "slug": "nudge",
     "scheme": "nudge",
-    "version": "0.1.0",
+    "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -12,7 +12,7 @@
     ],
     "android": {
       "package": "com.irahuldutta02.nudge",
-      "versionCode": 1,
+      "versionCode": 2,
       "adaptiveIcon": {
         "backgroundColor": "#0B1030",
         "foregroundImage": "./assets/android-icon-foreground.png",
