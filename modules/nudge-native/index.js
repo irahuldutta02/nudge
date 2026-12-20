@@ -145,6 +145,11 @@ export function dismissGroupToday(id) {
   return required().dismissGroupToday(id);
 }
 
+/** @param {number} id @returns {Promise<number>} how many alarms were restored */
+export function undoGroupToday(id) {
+  return required().undoGroupToday(id);
+}
+
 export function rescheduleAll() {
   return required().rescheduleAll();
 }

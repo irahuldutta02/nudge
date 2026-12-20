@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Touchable } from './Touchable';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router } from 'expo-router';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
@@ -8,7 +9,8 @@ import { Button } from '../m3/Button';
 
 /**
  * Material 3 small top app bar for screens pushed over the tabs: a navigation icon (close for
- * "Cancel", back arrow otherwise), the title, and an optional action button such as Save.
+ * "Cancel", back arrow otherwise) and the title. An action such as Save or Create becomes a full-width
+ * button pinned to the bottom, so it stays in reach however long the form is.
  */
 export function StackScreen({ title, leftLabel = 'Back', actionLabel, onAction, actionDisabled, children }) {
   const theme = useTheme();
@@ -17,15 +19,16 @@ export function StackScreen({ title, leftLabel = 'Back', actionLabel, onAction, 
   return (
     <View style={[styles.root, { paddingTop: insets.top, paddingBottom: insets.bottom }]}>
       <View style={styles.header}>
-        <Pressable
+        <Touchable
+          radius={24}
+          rippleColor={`${theme.text}1F`}
           accessibilityRole="button"
           accessibilityLabel={close ? 'Close' : 'Back'}
           onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
-          android_ripple={{ color: `${theme.text}1F`, borderless: true, radius: 24 }}
           style={styles.nav}
         >
           <MaterialCommunityIcons name={close ? 'close' : 'arrow-left'} size={24} color={theme.text} />
-        </Pressable>
+        </Touchable>
         <Text
           accessibilityRole="header"
           numberOfLines={1}
@@ -33,19 +36,29 @@ export function StackScreen({ title, leftLabel = 'Back', actionLabel, onAction, 
         >
           {title}
         </Text>
-        {actionLabel ? (
-          <Button label={actionLabel} onPress={onAction} disabled={actionDisabled} />
-        ) : (
-          <View style={styles.nav} />
-        )}
+        <View style={styles.nav} />
       </View>
-      {children}
+      <View style={styles.body}>{children}</View>
+      {actionLabel ? (
+        <View
+          style={[styles.bar, { borderTopColor: theme.outlineVariant, backgroundColor: theme.background }]}
+        >
+          <Button fullWidth label={actionLabel} onPress={onAction} disabled={actionDisabled} />
+        </View>
+      ) : null}
     </View>
   );
 }
 
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  body: { flex: 1 },
+  bar: {
+    paddingHorizontal: space.lg,
+    paddingTop: space.md,
+    paddingBottom: space.md,
+    borderTopWidth: StyleSheet.hairlineWidth,
+  },
   header: {
     flexDirection: 'row',
     alignItems: 'center',

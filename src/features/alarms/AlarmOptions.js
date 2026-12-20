@@ -1,6 +1,7 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
+import { Touchable } from '../../components/ui/Touchable';
 import { Calendar } from '../../components/ui/Calendar';
 import { Stepper } from '../../components/ui/Stepper';
 import { pickDate } from './pickTime';
@@ -56,6 +57,8 @@ export function AlarmOptions({ value, onChange }) {
       day: 'numeric',
       year: 'numeric',
     });
+  const shortDate = (key) =>
+    parseDateKey(key).toLocaleDateString([], { day: 'numeric', month: 'short', year: 'numeric' });
   const repeats = mode === 'daily' || mode === 'week' || mode === 'monthly' || mode === 'yearly';
 
   const choose = async () => {
@@ -159,18 +162,26 @@ export function AlarmOptions({ value, onChange }) {
             <Text style={[type.footnote, { color: theme.textSecondary }]}>
               {datesSummary(value.dates ?? [])}
             </Text>
-            <View style={styles.chips}>
+            <View style={styles.dateGrid}>
               {[...(value.dates ?? [])].sort().map((key) => (
-                <Pressable
+                <Touchable
                   key={key}
+                  radius={18}
+                  rippleColor={`${theme.onSecondaryContainer}33`}
+                  outerStyle={styles.dateOuter}
                   accessibilityRole="button"
                   accessibilityLabel={`Remove ${longDate(key)}`}
                   onPress={() => toggleDate(key)}
                   style={[styles.dateChip, { backgroundColor: theme.secondaryContainer }]}
                 >
-                  <Text style={[type.label, { color: theme.onSecondaryContainer }]}>{longDate(key)}</Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[type.label, styles.flex, { color: theme.onSecondaryContainer }]}
+                  >
+                    {shortDate(key)}
+                  </Text>
                   <MaterialCommunityIcons name="close" size={18} color={theme.onSecondaryContainer} />
-                </Pressable>
+                </Touchable>
               ))}
             </View>
           </>
@@ -234,16 +245,20 @@ function datesSummary(dates) {
 export { formatTime };
 
 const styles = StyleSheet.create({
+  flex: { flex: 1 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   dateChip: {
     height: 36,
     paddingLeft: 14,
     paddingRight: 8,
-    borderRadius: 8,
+    borderRadius: 18,
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
     gap: 6,
     overflow: 'hidden',
   },
+  dateOuter: { width: '48.5%' },
+  dateGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
   days: { flexDirection: 'row', justifyContent: 'space-between' },
 });

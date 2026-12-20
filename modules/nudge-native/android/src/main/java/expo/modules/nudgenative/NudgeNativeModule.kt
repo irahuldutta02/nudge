@@ -123,6 +123,7 @@ class NudgeNativeModule : Module() {
     }
 
     AsyncFunction("dismissGroupToday") { id: Int -> AlarmStore.dismissGroupToday(context, id.toLong()) }
+    AsyncFunction("undoGroupToday") { id: Int -> AlarmStore.undoGroupToday(context, id.toLong()) }
 
     // Re-registers every alarm with AlarmManager (called on launch and after permission changes).
     AsyncFunction("rescheduleAll") { -> AlarmScheduler.scheduleAll(context) }

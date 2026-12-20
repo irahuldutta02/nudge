@@ -42,17 +42,17 @@ Nudge needs Android 15 (API 35) or later.
 
 ### Groups
 
-| Feature                   | What it does                                                                        |
-| :------------------------ | :---------------------------------------------------------------------------------- |
-| **Generate alarms**       | Create N alarms at a set interval, such as a wake-up sequence every 10 minutes.     |
-| **Group existing alarms** | Put alarms you already have into a group.                                           |
-| **Control together**      | Switch a whole group on or off, or dismiss the rest of today for every alarm in it. |
+| Feature                   | What it does                                                                    |
+| :------------------------ | :------------------------------------------------------------------------------ |
+| **Create group alarms**   | Create N alarms at a set interval, such as a wake-up sequence every 10 minutes. |
+| **Group existing alarms** | Put alarms you already have into a group.                                       |
+| **Control together**      | Switch a whole group on or off, or skip today for every alarm in it, with undo. |
 
 ### Everywhere
 
 - **Updates inside the app.** Check for a newer release in Settings, see what changed, and install it without leaving Nudge.
 - **Backup and restore** to a versioned JSON file through the system file picker. Replace everything or merge into what you have.
-- **Material You** colors that follow the system light and dark theme and your wallpaper palette.
+- **Themes**: Material You (follows your wallpaper) or Amber, Ocean, Forest, Rose, Violet and Sunset, each in light or dark, or following the system.
 - **Phone-maker tips** in Settings for Xiaomi and other phones that stop background apps.
 
 ## Permissions

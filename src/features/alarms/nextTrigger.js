@@ -44,7 +44,9 @@ export function nextOccurrence(alarm, nowMs) {
   const anchor = alarm.anchor ? parseDateKey(alarm.anchor) : null;
   const start = anchor && anchor > today ? anchor : today;
 
-  for (let offset = 0; offset <= horizonDays(freq, interval); offset++) {
+  // A skipped occurrence needs one more period of look-ahead to find the one after it.
+  const reach = horizonDays(freq, interval) * (alarm.skipDate ? 2 : 1);
+  for (let offset = 0; offset <= reach; offset++) {
     const d = new Date(start.getFullYear(), start.getMonth(), start.getDate() + offset);
     const key = dateKey(d);
     if (alarm.endDate && key > alarm.endDate) return null;

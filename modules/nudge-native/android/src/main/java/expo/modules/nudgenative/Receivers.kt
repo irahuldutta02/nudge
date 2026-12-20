@@ -37,6 +37,8 @@ class AlarmReceiver : BroadcastReceiver() {
       RingService.start(ctx, id)
     }
     AlarmStore.afterFire(ctx, alarm)
+    // A silent alarm has no ring to finish, so a finished one is removed right away.
+    if (alarm.ringStyle == Alarm.RING_SILENT) AlarmStore.retireIfFinished(ctx, id)
   }
 }
 

@@ -94,9 +94,10 @@ object AlarmStore {
   }
 
   /**
-   * "Dismiss all remaining in group today": every member that would still ring today is skipped for
-   * today (one-time alarms are switched off), and a ring in progress from this group is stopped.
-   * Returns how many alarms were affected.
+   * "Skip today" for a group: every member that would still ring today is skipped for today, and a
+   * ring in progress from this group is stopped. A one-time alarm is switched off and marked with
+   * today's date, so [undoGroupToday] can tell it from one the user turned off. Returns how many
+   * alarms were affected.
    */
   fun dismissGroupToday(ctx: Context, id: Long): Int {
     val db = AlarmDb.get(ctx)
@@ -110,13 +111,33 @@ object AlarmStore {
       val updated = if (a.isRepeating) {
         a.copy(skipDate = today, snoozedUntil = 0)
       } else {
-        a.copy(enabled = false, snoozedUntil = 0)
+        a.copy(enabled = false, skipDate = today, snoozedUntil = 0)
       }
       db.upsertAlarm(updated)
       AlarmScheduler.schedule(ctx, updated)
     }
     val ringing = RingService.ringingId
     if (ringing != null && db.alarm(ringing)?.groupId == id) RingService.dismiss(ctx)
+    return count
+  }
+
+  /**
+   * Undoes [dismissGroupToday]: members skipped for today ring again. A skipped one-time alarm is
+   * switched back on only if its time has not passed yet. Returns how many alarms were restored.
+   */
+  fun undoGroupToday(ctx: Context, id: Long): Int {
+    val db = AlarmDb.get(ctx)
+    val now = System.currentTimeMillis()
+    val today = NextTrigger.dateOf(now)
+    var count = 0
+    for (a in db.alarms().filter { it.groupId == id && it.skipDate == today }) {
+      val cleared = a.copy(skipDate = null)
+      val restored = if (!a.enabled) cleared.copy(enabled = true) else cleared
+      val updated = if (NextTrigger.compute(restored, now) != null) restored else cleared
+      db.upsertAlarm(updated)
+      AlarmScheduler.schedule(ctx, updated)
+      count++
+    }
     return count
   }
 
@@ -129,9 +150,28 @@ object AlarmStore {
       snoozedUntil = 0,
       skipDate = alarm.skipDate?.takeIf { it > today },
     )
-    val next = NextTrigger.compute(cleaned, now)
+    // A one-time alarm has no next ring once it has fired; the search would otherwise offer tomorrow.
+    val next = if (alarm.isRepeating) NextTrigger.compute(cleaned, now) else null
     val final = if (next == null) cleaned.copy(enabled = false) else cleaned
     db.upsertAlarm(final)
     if (next != null) AlarmScheduler.schedule(ctx, final) else AlarmScheduler.cancel(ctx, final.id)
+  }
+
+  /**
+   * Deletes an alarm that has rung for the last time: a one-time alarm, or a repeating one whose
+   * dates or end date have all passed. Called once the ring is finished (not while it can still be
+   * snoozed), so a ring in progress can always find its alarm.
+   */
+  fun retireIfFinished(ctx: Context, id: Long) {
+    if (id < 0) return
+    val a = AlarmDb.get(ctx).alarm(id) ?: return
+    if (a.snoozedUntil > System.currentTimeMillis()) return
+    if (!a.isRepeating) {
+      // A one-time alarm is switched off when it fires, so an off one here has rung and is done.
+      if (!a.enabled) delete(ctx, id)
+      return
+    }
+    if (NextTrigger.occurrence(a.copy(skipDate = null), System.currentTimeMillis()) != null) return
+    delete(ctx, id)
   }
 }

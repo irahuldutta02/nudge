@@ -16,7 +16,7 @@ import android.widget.TextView
 
 /**
  * Full-screen ring screen, shown over the lock screen. Plain Android views, so it appears instantly
- * and does not depend on the JS runtime. Colors come from the system (Material You) palette.
+ * and does not depend on the JS runtime. Colors are the theme the user picked in the app (saved by the JS ThemeProvider), or the system palette.
  */
 class RingActivity : Activity() {
   private val stopped = object : BroadcastReceiver() {
@@ -45,11 +45,16 @@ class RingActivity : Activity() {
   }
 
   private fun buildContent(alarm: Alarm): View {
-    val bg = getColor(android.R.color.system_neutral1_900)
-    val fg = getColor(android.R.color.system_neutral1_50)
-    val muted = getColor(android.R.color.system_neutral2_200)
-    val accent = getColor(android.R.color.system_accent1_200)
-    val onAccent = getColor(android.R.color.system_accent1_800)
+    // The app saves its chosen theme here; before it has ever run, fall back to the system palette.
+    val prefs = getSharedPreferences("nudge_prefs", Context.MODE_PRIVATE)
+    fun themed(key: String, fallback: Int) = prefs.getInt(key, 0).takeIf { it != 0 } ?: getColor(fallback)
+    val bg = themed("ring_bg", android.R.color.system_neutral1_900)
+    val fg = themed("ring_fg", android.R.color.system_neutral1_50)
+    val muted = themed("ring_muted", android.R.color.system_neutral2_200)
+    val accent = themed("ring_accent", android.R.color.system_accent1_200)
+    val onAccent = themed("ring_on_accent", android.R.color.system_accent1_800)
+    val secondary = themed("ring_secondary", android.R.color.system_neutral1_700)
+    val onSecondary = themed("ring_on_secondary", android.R.color.system_neutral1_50)
 
     fun pill(color: Int) = GradientDrawable().apply {
       setColor(color)
@@ -97,7 +102,7 @@ class RingActivity : Activity() {
       )
       if (alarm.snoozeMinutes > 0) {
         addView(
-          button("Snooze ${alarm.snoozeMinutes} min", getColor(android.R.color.system_neutral1_700), fg) {
+          button("Snooze ${alarm.snoozeMinutes} min", secondary, onSecondary) {
             RingService.snooze(context)
           },
           LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)

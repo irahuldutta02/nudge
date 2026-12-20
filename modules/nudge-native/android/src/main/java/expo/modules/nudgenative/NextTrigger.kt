@@ -41,7 +41,9 @@ object NextTrigger {
     val end = a.endDate.takeIf { it.isNotEmpty() }?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
     val start = if (anchor != null && anchor.isAfter(today)) anchor else today
     val interval = a.interval.coerceAtLeast(1)
-    for (offset in 0..horizonDays(a.freq, interval)) {
+    // A skipped occurrence needs one more period of look-ahead to find the one after it.
+    val reach = horizonDays(a.freq, interval) * (if (a.skipDate != null) 2 else 1)
+    for (offset in 0..reach) {
       val d = start.plusDays(offset.toLong())
       if (end != null && d.isAfter(end)) return null
       val t = at(d)

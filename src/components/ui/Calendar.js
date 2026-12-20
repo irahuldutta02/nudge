@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Touchable } from './Touchable';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { dateKey } from '../../features/alarms/model';
 import { useTheme } from '../../theme/ThemeProvider';
-import { space, type } from '../../theme/tokens';
+import { type } from '../../theme/tokens';
 
 const WEEKDAY_LABELS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
@@ -41,7 +42,9 @@ export function Calendar({ selected, onToggle, today = new Date() }) {
   return (
     <View style={styles.wrap}>
       <View style={styles.header}>
-        <Pressable
+        <Touchable
+          radius={24}
+          rippleColor={`${theme.text}1F`}
           accessibilityRole="button"
           accessibilityLabel="Previous month"
           disabled={atCurrentMonth}
@@ -49,22 +52,24 @@ export function Calendar({ selected, onToggle, today = new Date() }) {
           style={[styles.nav, { opacity: atCurrentMonth ? 0.3 : 1 }]}
         >
           <MaterialCommunityIcons name="chevron-left" size={24} color={theme.text} />
-        </Pressable>
+        </Touchable>
         <Text accessibilityRole="header" style={[type.headline, { color: theme.text }]}>
           {title}
         </Text>
-        <Pressable
+        <Touchable
+          radius={24}
+          rippleColor={`${theme.text}1F`}
           accessibilityRole="button"
           accessibilityLabel="Next month"
           onPress={() => move(1)}
           style={styles.nav}
         >
           <MaterialCommunityIcons name="chevron-right" size={24} color={theme.text} />
-        </Pressable>
+        </Touchable>
       </View>
       <View style={styles.weekRow}>
         {WEEKDAY_LABELS.map((l, i) => (
-          <Text key={i} style={[type.footnote, styles.cell, { color: theme.textSecondary }]}>
+          <Text key={i} style={[type.footnote, styles.weekday, { color: theme.textSecondary }]}>
             {l}
           </Text>
         ))}
@@ -77,27 +82,27 @@ export function Calendar({ selected, onToggle, today = new Date() }) {
             const isSelected = selected.includes(key);
             const past = key < todayKey;
             return (
-              <Pressable
-                key={c}
-                accessibilityRole="button"
-                accessibilityLabel={d.toLocaleDateString([], {
-                  weekday: 'long',
-                  month: 'long',
-                  day: 'numeric',
-                })}
-                accessibilityState={{ selected: isSelected, disabled: past }}
-                disabled={past}
-                onPress={() => {
-                  onToggle(key);
-                }}
-                style={styles.cell}
-              >
-                <View
-                  style={[
-                    styles.day,
+              <View key={c} style={styles.cell}>
+                <Touchable
+                  radius={20}
+                  rippleColor={`${theme.primary}33`}
+                  outerStyle={[
+                    styles.dayOuter,
                     isSelected && { backgroundColor: theme.primary },
                     !isSelected && key === todayKey && { borderColor: theme.outline, borderWidth: 1 },
                   ]}
+                  accessibilityRole="button"
+                  accessibilityLabel={d.toLocaleDateString([], {
+                    weekday: 'long',
+                    month: 'long',
+                    day: 'numeric',
+                  })}
+                  accessibilityState={{ selected: isSelected, disabled: past }}
+                  disabled={past}
+                  onPress={() => {
+                    onToggle(key);
+                  }}
+                  style={styles.day}
                 >
                   <Text
                     style={[
@@ -107,8 +112,8 @@ export function Calendar({ selected, onToggle, today = new Date() }) {
                   >
                     {d.getDate()}
                   </Text>
-                </View>
-              </Pressable>
+                </Touchable>
+              </View>
             );
           })}
         </View>
@@ -118,17 +123,12 @@ export function Calendar({ selected, onToggle, today = new Date() }) {
 }
 
 const styles = StyleSheet.create({
-  wrap: { gap: space.xs },
+  wrap: { gap: 2 },
   header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   nav: { width: 48, height: 48, alignItems: 'center', justifyContent: 'center' },
   weekRow: { flexDirection: 'row' },
-  cell: { flex: 1, aspectRatio: 1, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
-  day: {
-    width: 40,
-    height: 40,
-    borderRadius: 20,
-    overflow: 'hidden',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
+  cell: { flex: 1, height: 44, alignItems: 'center', justifyContent: 'center', textAlign: 'center' },
+  weekday: { flex: 1, height: 28, textAlign: 'center', textAlignVertical: 'center' },
+  dayOuter: { width: 40, height: 40, borderRadius: 20 },
+  day: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
 });

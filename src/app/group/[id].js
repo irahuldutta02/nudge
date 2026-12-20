@@ -11,7 +11,7 @@ import { saveGroup } from '../../../modules/nudge-native';
 import { AlarmRow } from '../../features/alarms/AlarmRow';
 import { reportError, skipAlarm, toggleAlarm } from '../../features/alarms/actions';
 import { mutate, useAlarms } from '../../features/alarms/store';
-import { confirmDeleteGroup, confirmDismissToday, toggleGroup } from '../../features/groups/actions';
+import { confirmDeleteGroup, toggleGroup } from '../../features/groups/actions';
 import { useTheme } from '../../theme/ThemeProvider';
 import { space, type } from '../../theme/tokens';
 
@@ -86,12 +86,6 @@ function GroupDetail({ group, members }) {
                 onValueChange={(v) => toggleGroup(group.id, v)}
               />
             </Section>
-            <Button
-              label="Dismiss the rest of today"
-              variant="tonal"
-              hint="Skips every alarm in this group that has not rung yet today"
-              onPress={() => confirmDismissToday(group)}
-            />
             <Button
               label="Add alarm to group"
               onPress={() => router.push(`/alarm/new?groupId=${group.id}`)}

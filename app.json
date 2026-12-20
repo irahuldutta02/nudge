@@ -14,7 +14,7 @@
       "package": "com.irahuldutta02.nudge",
       "versionCode": 2,
       "adaptiveIcon": {
-        "backgroundColor": "#0B1030",
+        "backgroundColor": "#10131F",
         "foregroundImage": "./assets/android-icon-foreground.png",
         "backgroundImage": "./assets/android-icon-background.png",
         "monochromeImage": "./assets/android-icon-monochrome.png"
@@ -54,7 +54,7 @@
       [
         "expo-splash-screen",
         {
-          "backgroundColor": "#0B1030",
+          "backgroundColor": "#10131F",
           "image": "./assets/splash-icon.png",
           "imageWidth": 200
         }

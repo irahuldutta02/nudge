@@ -1,7 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import { Button } from '../../components/m3/Button';
-import { Row } from '../../components/ui/Row';
-import { Section } from '../../components/ui/Section';
+import { SettingsGroup, SettingsItem } from '../../components/ui/SettingsGroup';
 import { useTheme } from '../../theme/ThemeProvider';
 import { space, type } from '../../theme/tokens';
 import { CURRENT_VERSION, useUpdater } from './useUpdater';
@@ -26,7 +25,7 @@ export function UpdateSection() {
   const busy = status === 'checking' || status === 'downloading';
 
   return (
-    <Section title="Updates">
+    <SettingsGroup title="Updates">
       {status === 'available' || status === 'downloading' || status === 'ready' ? (
         <View style={styles.block}>
           <Text style={[type.headline, { color: theme.text }]}>Version {release.version} is available</Text>
@@ -57,18 +56,23 @@ export function UpdateSection() {
           />
         </View>
       ) : (
-        <Row
-          label="Check for updates"
+        <SettingsItem
+          icon={status === 'checking' ? 'timer-sand' : 'update'}
+          title="Check for updates"
           subtitle={subtitle}
           onPress={busy ? undefined : check}
-          accessibilityHint="Looks for a newer version on GitHub"
+          hint="Looks for a newer version on GitHub"
         />
       )}
-      {status === 'error' && release ? <Button label="Try again" variant="tonal" onPress={download} /> : null}
-    </Section>
+      {status === 'error' && release ? (
+        <View style={styles.block}>
+          <Button label="Try again" variant="tonal" onPress={download} />
+        </View>
+      ) : null}
+    </SettingsGroup>
   );
 }
 
 const styles = StyleSheet.create({
-  block: { gap: space.md },
+  block: { gap: space.md, padding: space.lg },
 });

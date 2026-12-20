@@ -1,7 +1,8 @@
-import { Pressable, StyleSheet, Text } from 'react-native';
+import { StyleSheet, Text } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../theme/ThemeProvider';
 import { type } from '../../theme/tokens';
+import { Touchable } from './Touchable';
 
 /**
  * Material 3 filter chip: outlined when off, secondary-container with a check when on.
@@ -10,12 +11,13 @@ import { type } from '../../theme/tokens';
 export function Chip({ label, selected, onPress, accessibilityLabel, circle = false }) {
   const theme = useTheme();
   return (
-    <Pressable
+    <Touchable
+      radius={circle ? 20 : 8}
+      rippleColor={`${theme.text}1F`}
       accessibilityRole="button"
       accessibilityLabel={accessibilityLabel ?? label}
       accessibilityState={{ selected }}
       onPress={onPress}
-      android_ripple={{ color: `${theme.text}1F` }}
       style={[
         circle ? styles.circle : styles.chip,
         selected
@@ -36,7 +38,7 @@ export function Chip({ label, selected, onPress, accessibilityLabel, circle = fa
       >
         {label}
       </Text>
-    </Pressable>
+    </Touchable>
   );
 }
 

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { Alert, KeyboardAvoidingView, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { router } from 'expo-router';
-import { Chip } from '../../components/ui/Chip';
+import { Button } from '../../components/m3/Button';
 import { Section } from '../../components/ui/Section';
+import { Segmented } from '../../components/ui/Segmented';
 import { TextField } from '../../components/ui/TextField';
 import { StackScreen } from '../../components/ui/StackScreen';
 import { Stepper } from '../../components/ui/Stepper';
@@ -76,7 +78,7 @@ export default function GenerateGroupScreen() {
 
   return (
     <StackScreen
-      title="Generate alarms"
+      title="Create group alarms"
       leftLabel="Cancel"
       actionLabel="Create"
       onAction={create}
@@ -117,26 +119,47 @@ export default function GenerateGroupScreen() {
               onChange={setCount}
             />
             <Text style={[type.body, { color: theme.text }]}>Minutes between alarms</Text>
-            <View style={styles.chips}>
-              {INTERVALS.map((m) => (
-                <Chip key={m} label={String(m)} selected={interval === m} onPress={() => setInterval(m)} />
-              ))}
-            </View>
+            <Segmented
+              label="Minutes between alarms"
+              options={INTERVALS.map((m) => ({ value: m, label: String(m) }))}
+              value={interval}
+              onChange={setInterval}
+            />
             {problem ? (
               <Text accessibilityLiveRegion="polite" style={[type.footnote, { color: theme.error }]}>
                 {problem}
               </Text>
             ) : (
-              <Text style={[type.footnote, { color: theme.textSecondary }]}>
-                {`Rings at ${preview
-                  .slice(0, 6)
-                  .map((a) => formatTime(a.hour, a.minute))
-                  .join(', ')}${preview.length > 6 ? ', …' : ''}`}
-              </Text>
+              <View
+                style={styles.times}
+                accessible
+                accessibilityLabel={`Rings at ${preview.map((a) => formatTime(a.hour, a.minute)).join(', ')}`}
+              >
+                <Text style={[type.label, { color: theme.textSecondary }]}>
+                  {`${preview.length} ${preview.length === 1 ? 'alarm rings at' : 'alarms ring at'}`}
+                </Text>
+                <View style={styles.grid}>
+                  {preview.map((a, i) => (
+                    <View key={i} style={[styles.time, { backgroundColor: theme.secondaryContainer }]}>
+                      <MaterialCommunityIcons name="alarm" size={14} color={theme.onSecondaryContainer} />
+                      <Text style={[type.label, { color: theme.onSecondaryContainer }]} numberOfLines={1}>
+                        {formatTime(a.hour, a.minute)}
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
             )}
           </Section>
 
           <AlarmOptions value={options} onChange={patch} />
+
+          <Button
+            label="Group existing alarms instead"
+            variant="text"
+            hint="Pick alarms you already have and put them in a new group"
+            onPress={() => router.replace('/group/pick')}
+          />
         </ScrollView>
       </KeyboardAvoidingView>
     </StackScreen>
@@ -147,5 +170,15 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   content: { padding: space.lg, gap: space.xl, paddingBottom: 48 },
   start: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', minHeight: 52 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: space.sm },
+  times: { gap: space.sm },
+  time: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 6,
+    height: 36,
+    width: '31.5%',
+    borderRadius: 18,
+  },
 });

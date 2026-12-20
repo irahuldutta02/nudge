@@ -68,6 +68,12 @@ export function formatTime(hour, minute) {
   return new Date(2000, 0, 1, hour, minute).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
 }
 
+/** Splits "7:05 AM" into the clock and its AM/PM suffix, so the suffix can be drawn smaller. */
+export function splitTime(text) {
+  const m = text.match(/^(.*?)\s*([AaPp]\.?\s?[Mm]\.?)$/);
+  return m ? { clock: m[1], period: m[2].replace(/\./g, '').toUpperCase() } : { clock: text, period: '' };
+}
+
 /** Repeat modes shown in the editor, in display order. */
 export const REPEAT_MODES = [
   { value: 'once', label: 'Once' },

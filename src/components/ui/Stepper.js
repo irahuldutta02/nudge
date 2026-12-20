@@ -1,4 +1,5 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
+import { Touchable } from './Touchable';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
 import { useTheme } from '../../theme/ThemeProvider';
 import { space, type } from '../../theme/tokens';
@@ -13,21 +14,24 @@ export function Stepper({ label, value, min, max, onChange }) {
     }
   };
   const button = (name, delta, disabled, a11y) => (
-    <Pressable
+    <Touchable
+      radius={20}
+      rippleColor={`${theme.onSecondaryContainer}33`}
       accessibilityRole="button"
       accessibilityLabel={a11y}
       accessibilityState={{ disabled }}
       disabled={disabled}
       onPress={() => step(delta)}
-      android_ripple={{ color: `${theme.onSecondaryContainer}33`, borderless: true }}
       style={[styles.button, { backgroundColor: theme.secondaryContainer, opacity: disabled ? 0.4 : 1 }]}
     >
       <MaterialCommunityIcons name={name} size={24} color={theme.onSecondaryContainer} />
-    </Pressable>
+    </Touchable>
   );
   return (
     <View style={styles.row} accessible={false}>
-      <Text style={[type.body, styles.label, { color: theme.text }]}>{label}</Text>
+      <Text numberOfLines={1} style={[type.body, styles.label, { color: theme.text }]}>
+        {label}
+      </Text>
       {button('minus', -1, value <= min, `Decrease ${label}`)}
       <Text
         accessibilityLabel={`${label}: ${value}`}
@@ -41,14 +45,13 @@ export function Stepper({ label, value, min, max, onChange }) {
 }
 
 const styles = StyleSheet.create({
-  row: { flexDirection: 'row', alignItems: 'center', gap: space.md, minHeight: 52 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, minHeight: 48 },
   label: { flex: 1 },
-  value: { minWidth: 36, textAlign: 'center' },
+  value: { minWidth: 32, textAlign: 'center' },
   button: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    overflow: 'hidden',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     alignItems: 'center',
     justifyContent: 'center',
   },

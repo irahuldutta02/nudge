@@ -156,6 +156,13 @@ describe('nextTrigger: daily, monthly and yearly repeats', () => {
     expect(nextTrigger(a, NOW)).toBe(local(2026, 3, 16, 12, 0));
   });
 
+  test('skipping the first occurrence of an every-2-days alarm still finds the one after', () => {
+    // Anchored on the 2nd, rings on the even days. At noon on the 10th the next ring is the 12th, two
+    // days out, and skipping it must give the 14th rather than nothing.
+    const a = { ...rep, freq: 'daily', interval: 2, anchor: '2026-03-02', skipDate: '2026-03-12' };
+    expect(nextTrigger(a, local(2026, 3, 10, 12, 0))).toBe(local(2026, 3, 14, 12, 0));
+  });
+
   test('skipping the next occurrence moves to the following one', () => {
     const a = { ...rep, freq: 'daily', anchor: '2026-03-01', skipDate: '2026-03-11' };
     expect(nextTrigger(a, NOW)).toBe(local(2026, 3, 12, 12, 0));

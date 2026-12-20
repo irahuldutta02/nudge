@@ -163,6 +163,7 @@ class RingService : Service() {
     handler.removeCallbacks(timeout)
     stopMedia()
     if (snooze && alarm != null && alarm.id >= 0) AlarmStore.snooze(this, alarm.id)
+    else if (alarm != null && alarm.id >= 0) AlarmStore.retireIfFinished(this, alarm.id)
     current = null
     ringingId = null
     sendBroadcast(Intent(ACTION_STOPPED).setPackage(packageName))

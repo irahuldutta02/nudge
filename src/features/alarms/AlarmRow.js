@@ -1,15 +1,16 @@
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import MaterialCommunityIcons from '@expo/vector-icons/MaterialCommunityIcons';
-import { Card } from '../../components/m3/Card';
+import { StateCard } from '../../components/m3/StateCard';
+import { Touchable } from '../../components/ui/Touchable';
 import { Toggle } from '../../components/ui/Toggle';
 import { useTheme } from '../../theme/ThemeProvider';
 import { space, type } from '../../theme/tokens';
-import { previewAlarm } from './actions';
-import { formatNext, formatTime, parseDateKey, repeatSummary } from './model';
+import { DAYS, formatNext, formatTime, repeatModeOf, repeatSummary, splitTime } from './model';
 
 /**
- * One alarm in a list, laid out like Google Clock: a large time, label and repeat below, a switch
- * on the right. Tapping opens the editor; repeating alarms get a Skip next / Undo skip action.
+ * One alarm in a list: a large time with a small AM/PM, the label, a weekday strip (or a repeat
+ * pill), a switch, and the next ring with an inline Skip action. Tapping the card
+ * opens the editor.
  *
  * @param {{ alarm: import('../../../modules/nudge-native').Alarm, groupName?: string,
  *   onPress: () => void, onToggle: (enabled: boolean) => void, onSkip: (skip: boolean) => void }} props
@@ -17,18 +18,25 @@ import { formatNext, formatTime, parseDateKey, repeatSummary } from './model';
 export function AlarmRow({ alarm, groupName, onPress, onToggle, onSkip }) {
   const theme = useTheme();
   const time = formatTime(alarm.hour, alarm.minute);
+  const { clock, period } = splitTime(time);
+  const mode = repeatModeOf(alarm);
+  const weekly = mode === 'week' && (alarm.interval ?? 1) === 1 && !alarm.endDate && alarm.days !== 0;
   const repeats = alarm.days !== 0 || !!alarm.freq || (alarm.dates?.length ?? 0) > 0;
   const skipping = alarm.skipDate != null && alarm.enabled;
-  const title = alarm.label || 'Alarm';
+  const name = alarm.label || '';
+  const title = name || 'Alarm';
+  const summary = repeatSummary(alarm);
   const nextLine = !alarm.enabled
     ? 'Off'
     : alarm.next == null
       ? 'Will not ring again'
-      : `Next: ${formatNext(alarm.next)}`;
-  const description = `${time}, ${title}, ${repeatSummary(alarm)}, ${nextLine}`;
+      : formatNext(alarm.next);
+  const description = `${time}, ${title}, ${summary}, ${nextLine === 'Off' ? nextLine : `Next: ${nextLine}`}`;
+  const canSkip = repeats && alarm.enabled && (alarm.next != null || skipping);
+  const strong = alarm.enabled ? theme.text : theme.textSecondary;
 
   return (
-    <Card>
+    <StateCard enabled={alarm.enabled}>
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={description}
@@ -37,73 +45,116 @@ export function AlarmRow({ alarm, groupName, onPress, onToggle, onSkip }) {
         android_ripple={{ color: `${theme.text}1F` }}
         style={styles.main}
       >
-        <View style={styles.flex}>
-          <Text style={[type.display, { color: alarm.enabled ? theme.text : theme.textSecondary }]}>
-            {time}
-          </Text>
-          <Text
-            numberOfLines={1}
-            style={[type.body, { color: alarm.enabled ? theme.text : theme.textSecondary }]}
-          >
-            {title}
-            <Text style={{ color: theme.textSecondary }}>{`  ·  ${repeatSummary(alarm)}`}</Text>
-          </Text>
-          <Text style={[type.callout, { color: theme.textSecondary }]}>
-            {groupName ? `${groupName}  ·  ` : ''}
+        <View style={styles.top}>
+          <View style={styles.flex}>
+            <View style={styles.timeRow}>
+              <Text style={[styles.time, { color: strong }]}>{clock}</Text>
+              {period ? <Text style={[type.headline, { color: theme.textSecondary }]}>{period}</Text> : null}
+            </View>
+            {name || groupName ? (
+              <Text numberOfLines={1} style={[type.headline, { color: strong }]}>
+                {name}
+                {groupName ? (
+                  <Text style={{ color: theme.textSecondary }}>{name ? `  ·  ${groupName}` : groupName}</Text>
+                ) : null}
+              </Text>
+            ) : null}
+            {weekly ? (
+              <View style={styles.days}>
+                {DAYS.map((d) => {
+                  const on = (alarm.days & d.bit) !== 0;
+                  return (
+                    <View
+                      key={d.bit}
+                      style={[
+                        styles.day,
+                        on
+                          ? { backgroundColor: alarm.enabled ? theme.primary : theme.outline }
+                          : { backgroundColor: theme.surfaceContainerHigh },
+                      ]}
+                    >
+                      <Text style={[type.caption, { color: on ? theme.onPrimary : theme.textSecondary }]}>
+                        {d.short}
+                      </Text>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : (
+              <View style={[styles.pill, { backgroundColor: theme.secondaryContainer }]}>
+                <MaterialCommunityIcons
+                  name={repeats ? 'repeat' : 'numeric-1-circle-outline'}
+                  size={14}
+                  color={theme.onSecondaryContainer}
+                />
+                <Text numberOfLines={1} style={[type.caption, { color: theme.onSecondaryContainer }]}>
+                  {summary}
+                </Text>
+              </View>
+            )}
+          </View>
+          <Toggle label={`${title} at ${time}`} value={alarm.enabled} onValueChange={onToggle} />
+        </View>
+        <View style={styles.nextRow}>
+          <MaterialCommunityIcons
+            name={alarm.enabled ? 'clock-outline' : 'bell-off-outline'}
+            size={16}
+            color={theme.textSecondary}
+          />
+          <Text numberOfLines={1} style={[type.callout, styles.flex, { color: theme.textSecondary }]}>
             {nextLine}
           </Text>
         </View>
-        <Toggle label={`${title} at ${time}`} value={alarm.enabled} onValueChange={onToggle} />
-      </Pressable>
-      <View style={styles.actions}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={`Preview ${title} at ${time}`}
-          accessibilityHint="Rings the alarm now so you can hear it"
-          onPress={() => previewAlarm(alarm)}
-          android_ripple={{ color: `${theme.primary}33` }}
-          style={styles.action}
-        >
-          <MaterialCommunityIcons name="play-circle-outline" size={20} color={theme.primary} />
-          <Text style={[type.label, { color: theme.primary }]}>Preview</Text>
-        </Pressable>
-        {repeats && alarm.enabled && (alarm.next != null || skipping) ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel={skipping ? 'Undo skip' : 'Skip next ring'}
-            onPress={() => onSkip(!skipping)}
-            android_ripple={{ color: `${theme.primary}33` }}
-            style={styles.action}
-          >
-            <Text style={[type.label, { color: theme.primary }]}>
-              {skipping
-                ? `Skipping ${parseDateKey(alarm.skipDate).toLocaleDateString([], { weekday: 'short' })} · Undo`
-                : 'Skip next'}
-            </Text>
-          </Pressable>
+        {canSkip ? (
+          <View style={styles.skipRow}>
+            <Touchable
+              radius={18}
+              rippleColor={`${theme.primary}33`}
+              accessibilityRole="button"
+              accessibilityLabel={skipping ? 'Skipping next ring. Tap to undo' : 'Skip next ring'}
+              accessibilityState={{ selected: skipping }}
+              onPress={() => onSkip(!skipping)}
+              style={[styles.action, skipping && { backgroundColor: theme.secondaryContainer }]}
+            >
+              <Text style={[type.label, { color: skipping ? theme.onSecondaryContainer : theme.primary }]}>
+                {skipping ? 'Skipping next' : 'Skip next'}
+              </Text>
+            </Touchable>
+          </View>
         ) : null}
-      </View>
-    </Card>
+      </Pressable>
+    </StateCard>
   );
 }
 
 const styles = StyleSheet.create({
-  main: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: space.md,
-    padding: space.xl,
-    paddingBottom: space.lg,
-  },
+  main: { paddingHorizontal: space.xl, paddingTop: space.md, paddingBottom: space.sm },
+  top: { flexDirection: 'row', alignItems: 'flex-start', gap: space.md },
   flex: { flex: 1 },
-  actions: { flexDirection: 'row', gap: space.sm, paddingHorizontal: space.md, paddingBottom: space.sm },
-  action: {
+  timeRow: { flexDirection: 'row', alignItems: 'baseline', gap: 6 },
+  time: { fontSize: 48, lineHeight: 54, fontWeight: '300', letterSpacing: -1 },
+  days: { flexDirection: 'row', alignItems: 'center', gap: 6, height: 26, marginTop: space.xs },
+  day: { width: 26, height: 26, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  pill: {
     flexDirection: 'row',
     alignItems: 'center',
+    alignSelf: 'flex-start',
     gap: 6,
-    minHeight: 44,
-    paddingHorizontal: space.md,
-    borderRadius: 22,
-    overflow: 'hidden',
+    height: 26,
+    paddingHorizontal: 10,
+    borderRadius: 13,
+    marginTop: space.xs,
+    maxWidth: '100%',
+  },
+  nextRow: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: space.xs, minHeight: 28 },
+  skipRow: { flexDirection: 'row', marginTop: space.xs },
+  action: {
+    height: 36,
+    paddingHorizontal: 10,
+    borderRadius: 18,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
   },
 });
