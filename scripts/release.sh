@@ -8,7 +8,7 @@
 #
 # What it does, in order:
 #   1. works out the new version and checks it is newer than the current one
-#   2. writes it into package.json and app.json (version, and android.versionCode + 1)
+#   2. writes it into android/version.properties (versionName, and versionCode + 1)
 #   3. runs scripts/build.sh and names the results release/Nudge-<version>.apk and .aab
 #   4. writes a .sha256 file next to each of them
 #   5. asks, then commits the version change and tags v<version>
@@ -22,7 +22,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 REPO=irahuldutta02/nudge
-FILES=(package.json package-lock.json app.json)
+FILES=(android/version.properties)
 
 log() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -41,10 +41,9 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 [[ -n "$BUMP" ]] || die "usage: scripts/release.sh patch|minor|major|X.Y.Z [options]"
-command -v node >/dev/null || die "missing required tool: node"
 
-CURRENT=$(node -p "require('./package.json').version")
-CODE=$(node -p "require('./app.json').expo.android.versionCode")
+CURRENT=$(grep -E '^versionName=' android/version.properties | cut -d= -f2)
+CODE=$(grep -E '^versionCode=' android/version.properties | cut -d= -f2)
 IFS=. read -r MA MI PA <<<"$CURRENT"; MA=${MA:-0}; MI=${MI:-0}; PA=${PA:-0}
 case "$BUMP" in
   patch) VERSION="$MA.$MI.$((PA + 1))" ;;
@@ -109,19 +108,12 @@ if [[ $DRY == 1 ]]; then
 fi
 
 log "Setting version $VERSION (versionCode $((CODE + 1)))"
-NEW_VERSION="$VERSION" NEW_CODE=$((CODE + 1)) node -e '
-  const fs = require("fs");
-  const edit = (f, fn) => { const j = JSON.parse(fs.readFileSync(f, "utf8")); fn(j); fs.writeFileSync(f, JSON.stringify(j, null, 2) + "\n"); };
-  const v = process.env.NEW_VERSION;
-  edit("package.json", (j) => { j.version = v; });
-  if (fs.existsSync("package-lock.json")) edit("package-lock.json", (j) => { j.version = v; if (j.packages && j.packages[""]) j.packages[""].version = v; });
-  edit("app.json", (j) => { j.expo.version = v; j.expo.android.versionCode = Number(process.env.NEW_CODE); });
-'
+printf 'versionName=%s\nversionCode=%s\n' "$VERSION" "$((CODE + 1))" > android/version.properties
 undo_version() { git checkout HEAD -- "${FILES[@]}" 2>/dev/null || true; }
 trap 'undo_version; die "release failed; the version change was reverted"' ERR
 
 log "Building"
-ARCHS="${ARCHS:-arm64-v8a,x86_64}" AAB=1 scripts/build.sh  # the x86_64 build also runs on emulators
+AAB=1 scripts/build.sh
 rm -f "$APK" "$AAB" "$APK.sha256" "$AAB.sha256"
 mv release/nudge-preview.apk "$APK"
 mv release/nudge-preview.aab "$AAB"
@@ -135,7 +127,7 @@ trap - ERR
 if [[ ! -t 0 || ! -t 1 ]]; then
   undo_version
   log "Built, but nothing was committed or tagged: there is no terminal to ask for confirmation. Files are in release/."
-  echo "To finish by hand: set version $VERSION in package.json and app.json, commit, then git tag -a $TAG -m \"Nudge $VERSION\"."
+  echo "To finish by hand: set version $VERSION in android/version.properties, commit, then git tag -a $TAG -m \"Nudge $VERSION\"."
   exit 0
 fi
 

@@ -4,7 +4,7 @@
 #      or a gitignored keystore.properties at the repo root (storeFile, storePassword, keyAlias, keyPassword).
 #      Create a local keystore once with scripts/setup-signing.sh. Keystores and passwords are never committed.
 # Env: AAB=0 skips the .aab bundle (default 1),
-#      ARCHS (comma list of ABIs, default "arm64-v8a"; scripts/release.sh builds "arm64-v8a,x86_64"),
+#      GRADLE (a gradle command to use instead of android/gradlew),
 #      JOBS (max parallel Gradle workers, default: half the CPU cores, so the Mac stays cool and usable),
 #      JAVA_HOME / ANDROID_HOME (found automatically from Homebrew when unset).
 set -euo pipefail
@@ -13,8 +13,6 @@ cd "$(dirname "$0")/.."
 BUILD=build
 RELEASE=release
 AAB="${AAB:-1}"
-# minSdk is 35, so every supported phone is 64-bit. arm64 only keeps local builds fast.
-ARCHS="${ARCHS:-arm64-v8a}"
 # Cap CPU use: half the cores by default, at low priority, so the build does not pin every core at 100%.
 CORES=$(sysctl -n hw.ncpu 2>/dev/null || nproc 2>/dev/null || echo 4)
 JOBS="${JOBS:-$(( CORES / 2 > 1 ? CORES / 2 : 1 ))}"
@@ -37,7 +35,6 @@ if [[ -z "${ANDROID_HOME:-}" ]]; then
   done
 fi
 [[ -n "${ANDROID_HOME:-}" && -d "$ANDROID_HOME/platforms" ]] || die "Android SDK not found. Install it or set ANDROID_HOME"
-for tool in node npm; do command -v "$tool" >/dev/null || die "missing required tool: $tool"; done
 
 # Signing material must exist before the long build starts.
 if [[ -f keystore.properties ]]; then
@@ -53,7 +50,7 @@ fi
 [[ "$STORE" == /* ]] || STORE="$PWD/$STORE"
 [[ -f "$STORE" ]] || die "keystore not found at $STORE"
 
-VERSION=$(node -p "require('./package.json').version") || die "cannot read version from package.json"
+VERSION=$(grep -E '^versionName=' android/version.properties | cut -d= -f2) || die "cannot read versionName from android/version.properties"
 APK="$RELEASE/nudge-preview.apk"
 BUNDLE="$RELEASE/nudge-preview.aab"
 
@@ -61,18 +58,13 @@ log "Cleaning old output"
 rm -rf "$BUILD" "$APK" "$BUNDLE"
 mkdir -p "$BUILD" "$RELEASE"
 
-log "Installing dependencies"
-[[ -d node_modules ]] && npm ls >/dev/null 2>&1 || npm ci
-
-log "Generating the Android project (expo prebuild)"
-npx expo prebuild --platform android --no-install --clean >/dev/null
 echo "sdk.dir=$ANDROID_HOME" > android/local.properties
 
 TASKS=(:app:assembleRelease)
 [[ "$AAB" == 0 ]] || TASKS+=(:app:bundleRelease)
-log "Building Nudge $VERSION (Release, $ARCHS, tasks: ${TASKS[*]})"
-(cd android && nice -n 15 ./gradlew "${TASKS[@]}" -PreactNativeArchitectures="$ARCHS" \
-  --max-workers="$JOBS" --no-parallel -Dorg.gradle.jvmargs="-Xmx3g -XX:+UseSerialGC" --console=plain)
+log "Building Nudge $VERSION (Release, tasks: ${TASKS[*]})"
+(cd android && nice -n 15 ${GRADLE:-./gradlew} "${TASKS[@]}" \
+  --max-workers="$JOBS" --no-parallel --console=plain)
 
 OUT=android/app/build/outputs
 cp "$OUT/apk/release/app-release.apk" "$APK" || die "APK not found in $OUT/apk/release"

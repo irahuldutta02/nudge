@@ -1,43 +1,26 @@
-This is Nudge, an Android-only (API 35+) Expo/React Native alarm app. JavaScript only: never add `.ts`/`.tsx` files, `tsconfig.json` or `@types/*` packages. Use JSDoc for types. Native code is Kotlin in `modules/nudge-native` (a local Expo module). Offline by default: no analytics, telemetry or background network use. The only network use is the user-initiated "Check for updates" (GitHub releases API and release downloads, `src/features/updates`, `Updater.kt`), which is why the app declares `INTERNET`; never add other network calls.
+This is Nudge, an Android-only (API 35+) alarm app written natively in Kotlin with Jetpack Compose and Material 3. There is no React Native, Expo, JavaScript or TypeScript. Offline by default: no analytics, telemetry or background network use. The only network use is the user-initiated "Check for updates" (GitHub releases API and release downloads, `ui/Updates.kt`, `Updater.kt`), which is why the app declares `INTERNET`; never add other network calls.
 
-Layout: routes in `src/app/`; feature code in `src/features/<name>/`; shared UI in `src/components/`; design tokens and theme in `src/theme/`; build scripts in `scripts/`. Format changed files with `npx prettier --write <files>`.
-
-## Expo has changed — do not trust your training data
-
-Expo ships breaking changes every SDK release. APIs you remember are likely renamed, moved, or removed. Before writing any code that touches an Expo, EAS, or React Native API:
-
-1. Read the major version of the `expo` package in `package.json`.
-2. Fetch the matching versioned docs: `https://docs.expo.dev/versions/v<major>.0.0/`
-3. For anything else, fetch https://docs.expo.dev/llms.txt — an index of all Expo docs with corrections to common LLM misconceptions. Follow its links to the specific page you need; never answer from memory.
+Layout (all under `android/app/src/main/java/com/irahuldutta02/nudge/`):
+- Root package: the alarm engine (`AlarmDb`, `AlarmStore`, `AlarmScheduler`, `NextTrigger`, `Receivers`, `RingService`, `RingActivity`, `Backup`, `Updater`). It must keep working with the UI process gone. `RingActivity` is plain Android views on purpose; it reads theme colors from the `nudge_prefs` SharedPreferences, which `ui/App.kt` writes.
+- `logic/`: pure Kotlin (no Android UI), covered by unit tests in `android/app/src/test/`.
+- `ui/`: Compose screens and components. Use Material 3 components (`Card(onClick)`, `Surface(onClick)`, `Switch`, chips) so ripples are clipped to their shape; do not use `clickable` on an unclipped box.
+- `scripts/`: `build.sh` (signed release APK and AAB into `release/`), `release.sh`, `setup-signing.sh`.
+- Version lives in `android/version.properties`.
 
 ## Commands
 
-Use `bunx` instead of `npx` if the project uses bun (`bun.lock` present).
+Run from `android/` (JDK 17, `ANDROID_HOME` set; `scripts/build.sh` finds both):
 
 ```bash
-npx expo install <package>  # ALWAYS use instead of npm/yarn/pnpm/bun add — resolves SDK-compatible versions
-npx expo start              # start the dev server
-npx expo lint               # lint
-
-npx expo-doctor             # diagnose dependency and config issues
-npx expo install --fix      # fix incompatible package versions
+./gradlew :app:compileDebugKotlin    # fast compile check
+./gradlew :app:testDebugUnitTest     # unit tests
+./gradlew :app:lintDebug             # lint
+../scripts/build.sh                  # signed release build
 ```
 
-Run `npm run lint` and `npm test` before declaring any task done.
-
-## Navigation & Routing
-
-- Use **Expo Router** for all navigation. Routes live in `src/app/` — every file there is a screen, `_layout.js` files define navigators. Keep non-route code (components, hooks, utils) outside `src/app/`.
-- Import `Link`, `router`, and `useLocalSearchParams` from `expo-router`.
-- Docs: https://docs.expo.dev/router/introduction.md
-
-## Building with EAS
-
-Use EAS to build, sign, and submit the app in the cloud (`eas build`, `eas submit`) and to ship over-the-air updates (`eas update`) — no local Xcode or Android Studio required. Run EAS CLI as `bunx eas-cli <command>` in Bun projects, or `npx eas-cli@latest <command>` otherwise; substitute that for bare `eas` in docs examples.
-Docs: https://docs.expo.dev/eas/index.md
+Run the unit tests and a compile before declaring any task done. Keep Compose BOM and `compileSdk` in step: a library that needs a newer `compileSdk` than is installed fails `checkReleaseAarMetadata`.
 
 ## Rules
 
-- If `ios/` and `android/` directories do not exist, they are generated (Continuous Native Generation). Never create or edit them by hand — configure native behavior in `app.json` and config plugins.
-- Expo Go only includes its bundled native modules. After adding a library with native code, the app needs a development build: `npx expo run:ios|android` locally, or `eas build --profile development`.
-- Prefer recommended Expo modules over third-party libraries, and check your available skills before adding dependencies. Docs: https://docs.expo.dev/versions/latest/index.md
+- When changing an alarm field, update `Alarm.kt`, `AlarmDb.kt` (with a migration), `Backup.kt`, `logic/BackupValidation.kt`, the editor (`ui/AlarmOptions.kt`) and the tests.
+- Never commit keystores, `keystore.properties` or `local.properties`.
