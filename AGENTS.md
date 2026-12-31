@@ -1,7 +1,7 @@
 This is Nudge, an Android-only (API 35+) alarm app written natively in Kotlin with Jetpack Compose and Material 3. There is no React Native, Expo, JavaScript or TypeScript. Offline by default: no analytics, telemetry or background network use. The only network use is the user-initiated "Check for updates" (GitHub releases API and release downloads, `ui/Updates.kt`, `Updater.kt`), which is why the app declares `INTERNET`; never add other network calls.
 
 Layout (all under `android/app/src/main/java/com/irahuldutta02/nudge/`):
-- Root package: the alarm engine (`AlarmDb`, `AlarmStore`, `AlarmScheduler`, `NextTrigger`, `Receivers`, `RingService`, `RingActivity`, `Backup`, `Updater`). It must keep working with the UI process gone. `RingActivity` is plain Android views on purpose; it reads theme colors from the `nudge_prefs` SharedPreferences, which `ui/App.kt` writes.
+- Root package: the alarm engine (`AlarmDb`, `AlarmStore`, `AlarmScheduler`, `NextTrigger`, `Receivers`, `RingService`, `RingActivity`, `Backup`, `Updater`) and `Clocks` (timer, stopwatch, Pomodoro: saved start/end times, no running service). It must keep working with the UI process gone. `RingActivity` is plain Android views on purpose; it reads theme colors from the `nudge_prefs` SharedPreferences, which `ui/App.kt` writes.
 - `logic/`: pure Kotlin (no Android UI), covered by unit tests in `android/app/src/test/`.
 - `ui/`: Compose screens and components. Use Material 3 components (`Card(onClick)`, `Surface(onClick)`, `Switch`, chips) so ripples are clipped to their shape; do not use `clickable` on an unclipped box.
 - `scripts/`: `build.sh` (signed release APK and AAB into `release/`), `release.sh`, `setup-signing.sh`.

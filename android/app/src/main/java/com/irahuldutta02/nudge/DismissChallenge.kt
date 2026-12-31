@@ -37,6 +37,13 @@ object DismissChallenge {
 
   fun sentence(random: Random = Random): String = SENTENCES.random(random)
 
+  /** How many characters of [typed] match the start of [sentence], ignoring case. */
+  fun correctPrefix(sentence: String, typed: String): Int {
+    var n = 0
+    while (n < typed.length && n < sentence.length && typed[n].equals(sentence[n], ignoreCase = true)) n++
+    return n
+  }
+
   /** Ignores case and extra spaces, so only the words have to be right. */
   fun sameSentence(expected: String, typed: String): Boolean = normalize(expected) == normalize(typed)
 

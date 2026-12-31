@@ -66,7 +66,9 @@ class RingService : Service() {
     playSound(alarm)
     if (alarm.vibrate) vibrate()
     val minutes = getSharedPreferences("nudge_prefs", Context.MODE_PRIVATE).getInt("auto_silence", 5)
-    handler.postDelayed(timeout, minutes.coerceAtLeast(1) * 60_000L)
+    // A Pomodoro that moves on by itself only chimes for a moment.
+    val chime = id == AlarmScheduler.POMODORO_ID && alarm.snoozeMinutes == 0
+    handler.postDelayed(timeout, if (chime) 6_000L else minutes.coerceAtLeast(1) * 60_000L)
   }
 
   private fun buildNotification(alarm: Alarm): Notification {
@@ -93,14 +95,14 @@ class RingService : Service() {
     if (alarm.ringStyle == Alarm.RING_FULL) b.setFullScreenIntent(open, true)
     if (alarm.snoozeMinutes > 0) {
       b.addAction(
-        Notification.Action.Builder(null, "Snooze ${alarm.snoozeMinutes} min", action(ACTION_SNOOZE, 1)).build(),
+        Notification.Action.Builder(null, Clocks.snoozeText(this, alarm), action(ACTION_SNOOZE, 1)).build(),
       )
     }
     // A swipe, math or typing challenge can only be solved on the ring screen.
     val dismiss = if (alarm.dismissAction == Alarm.DISMISS_BUTTON) {
       Notification.Action.Builder(null, "Dismiss", action(ACTION_DISMISS, 2)).build()
     } else {
-      Notification.Action.Builder(null, "Solve to dismiss", open).build()
+      Notification.Action.Builder(null, if (alarm.dismissAction == Alarm.DISMISS_SWIPE) "Open to dismiss" else "Solve to dismiss", open).build()
     }
     b.addAction(dismiss)
     return b.build()
@@ -177,7 +179,10 @@ class RingService : Service() {
   }
 
   private fun onTimeout() {
-    current?.let { if (it.id >= 0) NotificationHelper.postMissed(this, it) }
+    current?.let {
+      if (it.id >= 0) NotificationHelper.postMissed(this, it)
+      if (it.id == AlarmScheduler.TIMER_ID || (it.id == AlarmScheduler.POMODORO_ID && it.snoozeMinutes > 0)) NotificationHelper.postFinished(this, it.id)
+    }
     finishRing(snooze = false)
   }
 
@@ -185,7 +190,8 @@ class RingService : Service() {
     val alarm = current
     handler.removeCallbacks(timeout)
     stopMedia()
-    if (snooze && alarm != null && alarm.id >= 0) AlarmStore.snooze(this, alarm.id)
+    if (alarm?.id == AlarmScheduler.TIMER_ID || alarm?.id == AlarmScheduler.POMODORO_ID) Clocks.ringEnded(this, alarm.id, snooze)
+    else if (snooze && alarm != null && alarm.id >= 0) AlarmStore.snooze(this, alarm.id)
     else if (alarm != null && alarm.id >= 0) AlarmStore.retireIfFinished(this, alarm.id)
     current = null
     ringingId = null
@@ -218,6 +224,7 @@ class RingService : Service() {
     fun resolve(ctx: Context, id: Long): Alarm? = when (id) {
       AlarmScheduler.TEST_ID -> Alarm(id = id, label = "Test alarm", snoozeMinutes = 0)
       AlarmScheduler.PREVIEW_ID -> previewAlarm
+      AlarmScheduler.TIMER_ID, AlarmScheduler.POMODORO_ID -> Clocks.ringAlarm(ctx, id)
       else -> AlarmDb.get(ctx).alarm(id)
     }
 

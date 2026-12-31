@@ -1,5 +1,7 @@
 package com.irahuldutta02.nudge.logic
 
+import java.time.Instant
+import java.time.ZoneId
 import com.irahuldutta02.nudge.Alarm
 import com.irahuldutta02.nudge.AlarmGroup
 
@@ -53,6 +55,20 @@ fun buildEntries(alarms: List<AlarmItem>, groups: List<AlarmGroup>): List<Entry>
     if (it is Entry.Single) it
     else Entry.Group(groupById.getValue(it as Long), byId.getValue(it).sortedBy { m -> m.next ?: Long.MAX_VALUE })
   }.sortedBy { it.nextRing }
+}
+
+/** The headings of the Alarms page. */
+enum class Bucket(val title: String) { TODAY("Today"), TOMORROW("Tomorrow"), LATER("Later"), OFF("Off") }
+
+fun bucketOf(nextRing: Long, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Bucket {
+  if (nextRing == Long.MAX_VALUE) return Bucket.OFF
+  val today = Instant.ofEpochMilli(nowMs).atZone(zone).toLocalDate()
+  val day = Instant.ofEpochMilli(nextRing).atZone(zone).toLocalDate()
+  return when {
+    day <= today -> Bucket.TODAY
+    day == today.plusDays(1) -> Bucket.TOMORROW
+    else -> Bucket.LATER
+  }
 }
 
 /** "15 min", "1 h", "1 h 30 min". */

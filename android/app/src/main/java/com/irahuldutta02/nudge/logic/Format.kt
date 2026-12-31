@@ -160,3 +160,9 @@ fun formatNext(ctx: android.content.Context, nextMs: Long, nowMs: Long = System.
 /** Minutes since midnight. */
 val Alarm.minuteOfDay: Int get() = hour * 60 + minute
 
+/** "Tue, Jan 5": the day of a ring, for places that already show the time. */
+fun formatDay(ms: Long): String {
+  val d = Date(ms).toInstant().atZone(ZoneId.systemDefault())
+  val locale = Locale.getDefault()
+  return "${d.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)}, ${d.month.getDisplayName(TextStyle.SHORT, locale)} ${d.dayOfMonth}"
+}

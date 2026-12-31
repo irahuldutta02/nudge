@@ -1,5 +1,17 @@
 package com.irahuldutta02.nudge
 
+import android.animation.ObjectAnimator
+import android.animation.ValueAnimator
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.Typeface
+import android.graphics.drawable.RippleDrawable
+import android.text.TextUtils
+import android.view.HapticFeedbackConstants
+import android.view.WindowInsetsController
+import android.view.animation.LinearInterpolator
+import android.widget.TextClock
 import android.app.Activity
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -24,8 +36,8 @@ import android.widget.FrameLayout
 import android.widget.TextView
 
 /**
- * Full-screen ring screen, shown over the lock screen. Plain Android views, so it appears instantly
- * and does not depend on the JS runtime. Colors are the theme the user picked in the app (saved by the JS ThemeProvider), or the system palette.
+ * Full-screen ring screen, shown over the lock screen. Plain Android views, so it appears instantly.
+ * Colors are the theme the user picked in the app (saved by ui/App.kt), or the system palette.
  */
 class RingActivity : Activity() {
   private val stopped = object : BroadcastReceiver() {
@@ -51,6 +63,11 @@ class RingActivity : Activity() {
     }
     registerReceiver(stopped, IntentFilter(RingService.ACTION_STOPPED), RECEIVER_NOT_EXPORTED)
     setContentView(buildContent(alarm))
+    // Dark status icons over a light theme. The view tree has to exist first.
+    val prefs = getSharedPreferences("nudge_prefs", Context.MODE_PRIVATE)
+    val light = Color.luminance(prefs.getInt("ring_bg", Color.BLACK)) > 0.5f
+    val bars = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+    window.insetsController?.setSystemBarsAppearance(if (light) bars else 0, bars)
   }
 
   private fun buildContent(alarm: Alarm): View {
@@ -73,29 +90,58 @@ class RingActivity : Activity() {
 
     val column = LinearLayout(this).apply {
       orientation = LinearLayout.VERTICAL
-      gravity = Gravity.CENTER
+      gravity = Gravity.CENTER_HORIZONTAL
       setPadding(pad, pad, pad, pad)
 
-      addView(
-        TextView(context).apply {
-          text = NotificationHelper.timeText(context)
-          textSize = 72f
-          setTextColor(fg)
-          gravity = Gravity.CENTER
-        },
-      )
-      addView(
+      // Takes the free height, so the time sits in the middle and the buttons at the bottom.
+      val header = LinearLayout(context).apply {
+        orientation = LinearLayout.VERTICAL
+        gravity = Gravity.CENTER
+        setPadding(0, pad, 0, pad)
+      }
+      // A puzzle needs the room, so only the simple ways to dismiss show the pulsing icon.
+      val simple = alarm.dismissAction == Alarm.DISMISS_BUTTON || alarm.dismissAction == Alarm.DISMISS_SWIPE
+      if (simple) header.addView(PulseView(context, accent, onAccent), LinearLayout.LayoutParams(dp(208), dp(208)).apply { bottomMargin = dp(8) })
+      header.addView(
         TextView(context).apply {
           text = NotificationHelper.title(alarm)
-          textSize = 26f
-          setTextColor(muted)
+          textSize = 24f
+          typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+          setTextColor(fg)
           gravity = Gravity.CENTER
-          setPadding(0, 0, 0, pad * 2)
+          maxLines = 2
+          ellipsize = TextUtils.TruncateAt.END
         },
       )
+      header.addView(
+        // Keeps moving while it rings, in the phone's 12 or 24 hour format.
+        TextClock(context).apply {
+          format12Hour = "h:mm"
+          format24Hour = "HH:mm"
+          textSize = if (simple) 96f else 64f
+          typeface = Typeface.create("sans-serif", Typeface.NORMAL)
+          letterSpacing = -0.03f
+          fontFeatureSettings = "tnum"
+          includeFontPadding = false
+          setTextColor(fg)
+          gravity = Gravity.CENTER
+          setPadding(0, dp(8), 0, dp(8))
+        },
+      )
+      header.addView(
+        TextClock(context).apply {
+          format12Hour = "a  ·  EEEE, d MMMM"
+          format24Hour = "EEEE, d MMMM"
+          textSize = 16f
+          setTextColor(muted)
+          gravity = Gravity.CENTER
+        },
+      )
+      addView(header, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
       if (alarm.snoozeMinutes > 0) {
         addView(
-          button("Snooze ${alarm.snoozeMinutes} min", secondary, onSecondary) {
+          button(Clocks.snoozeText(context, alarm), secondary, onSecondary) {
             RingService.snooze(context)
           },
           fullWidth().apply { bottomMargin = gap },
@@ -107,7 +153,7 @@ class RingActivity : Activity() {
           swipeToDismiss(accent, onAccent, secondary, dismiss),
           LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(72)),
         )
-        Alarm.DISMISS_MATH -> addView(mathChallenge(fg, muted, accent, onAccent, secondary, dismiss), fullWidth())
+        Alarm.DISMISS_MATH -> addView(mathChallenge(fg, muted, accent, onAccent, secondary, onSecondary, dismiss), fullWidth())
         Alarm.DISMISS_TYPING -> addView(typingChallenge(fg, muted, accent, onAccent, secondary, dismiss), fullWidth())
         else -> addView(button("Dismiss", accent, onAccent) { dismiss() }, fullWidth())
       }
@@ -116,7 +162,7 @@ class RingActivity : Activity() {
     // Scrolls so the answer box stays visible above the keyboard.
     return ScrollView(this).apply {
       isFillViewport = true
-      setBackgroundColor(bg)
+      background = GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, intArrayOf(blend(bg, accent, 0.3f), blend(bg, accent, 0.06f), bg))
       addView(column, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT))
       setOnApplyWindowInsetsListener { v, insets ->
         val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
@@ -124,6 +170,15 @@ class RingActivity : Activity() {
         insets
       }
     }
+  }
+
+  private fun blend(from: Int, to: Int, amount: Float): Int {
+    fun mix(shift: Int): Int {
+      val a = from shr shift and 0xFF
+      val b = to shr shift and 0xFF
+      return (a + (b - a) * amount).toInt() shl shift
+    }
+    return 0xFF000000.toInt() or mix(16) or mix(8) or mix(0)
   }
 
   private fun pill(color: Int) = GradientDrawable().apply {
@@ -139,8 +194,10 @@ class RingActivity : Activity() {
     isAllCaps = false
     textSize = 20f
     setTextColor(textColor)
-    background = pill(fill)
-    minimumHeight = dp(64)
+    background = RippleDrawable(ColorStateList.valueOf(textColor and 0x00FFFFFF or 0x33000000), pill(fill), null)
+    stateListAnimator = null
+    typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+    minimumHeight = dp(72)
     contentDescription = text
     setOnClickListener {
       onClick()
@@ -210,44 +267,79 @@ class RingActivity : Activity() {
     return root
   }
 
+  /** A sum with its own large keypad: no system keyboard to wait for, and keys a sleepy thumb can hit. */
   private fun mathChallenge(
-    fg: Int, muted: Int, accent: Int, onAccent: Int, secondary: Int, onDismiss: () -> Unit,
+    fg: Int, muted: Int, accent: Int, onAccent: Int, secondary: Int, onSecondary: Int, onDismiss: () -> Unit,
   ): View {
     var problem = DismissChallenge.math()
+    var typed = ""
     val prompt = TextView(this).apply {
-      text = "${problem.prompt} = ?"
       textSize = 40f
-      setTextColor(fg)
+      typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
       gravity = Gravity.CENTER
+      maxLines = 1
+      accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
     val hint = TextView(this).apply {
       text = "Solve it to dismiss the alarm"
       textSize = 16f
       setTextColor(muted)
       gravity = Gravity.CENTER
-      setPadding(0, dp(4), 0, dp(12))
+      setPadding(0, dp(2), 0, dp(14))
+      accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
     }
-    val input = answerBox(fg, muted, secondary).apply {
-      inputType = InputType.TYPE_CLASS_NUMBER or InputType.TYPE_NUMBER_FLAG_SIGNED
-      imeOptions = EditorInfo.IME_ACTION_DONE
-      contentDescription = "Answer"
+    fun render() {
+      val text = android.text.SpannableString("${problem.prompt} = ${typed.ifEmpty { "?" }}")
+      val from = text.length - typed.length.coerceAtLeast(1)
+      text.setSpan(android.text.style.ForegroundColorSpan(if (typed.isEmpty()) muted else accent), from, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      prompt.setTextColor(fg)
+      prompt.text = text
     }
     fun submit() {
-      if (input.text.toString().trim().toIntOrNull() == problem.answer) {
+      if (typed.isEmpty()) return
+      if (typed.toInt() == problem.answer) {
         onDismiss()
         finish()
-      } else {
-        problem = DismissChallenge.math()
-        prompt.text = "${problem.prompt} = ?"
-        hint.text = "Not quite. Here is a new one."
-        input.text.clear()
+        return
       }
+      prompt.performHapticFeedback(HapticFeedbackConstants.REJECT)
+      ObjectAnimator.ofFloat(prompt, View.TRANSLATION_X, 0f, -dp(14).toFloat(), dp(12).toFloat(), -dp(8).toFloat(), dp(4).toFloat(), 0f).setDuration(360).start()
+      problem = DismissChallenge.math()
+      typed = ""
+      hint.text = "Not quite. Here is a new one."
+      render()
     }
-    input.setOnEditorActionListener { _, _, _ ->
-      submit()
-      true
+    fun press(key: String) {
+      when (key) {
+        "del" -> typed = typed.dropLast(1)
+        "ok" -> return submit()
+        else -> if (typed.length < 4) typed += key
+      }
+      render()
     }
-    return challengeColumn(prompt, hint, input, button("Dismiss", accent, onAccent, closes = false) { submit() })
+    val pad = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+    for (keys in listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("del", "0", "ok"))) {
+      val row = LinearLayout(this)
+      for (key in keys) {
+        val ok = key == "ok"
+        val face = when (key) { "del" -> "\u232B"; "ok" -> "\u2713"; else -> key }
+        val view = button(face, if (ok) accent else secondary, if (ok) onAccent else onSecondary, closes = false) { press(key) }.apply {
+          textSize = 24f
+          minimumHeight = dp(60)
+          minHeight = dp(60)
+          contentDescription = when (key) { "del" -> "Delete"; "ok" -> "Check answer"; else -> key }
+        }
+        row.addView(view, LinearLayout.LayoutParams(0, dp(60), 1f).apply { setMargins(dp(4), dp(4), dp(4), dp(4)) })
+      }
+      pad.addView(row, LinearLayout.LayoutParams(-1, -2))
+    }
+    render()
+    return LinearLayout(this).apply {
+      orientation = LinearLayout.VERTICAL
+      addView(prompt, LinearLayout.LayoutParams(-1, -2))
+      addView(hint, LinearLayout.LayoutParams(-1, -2))
+      addView(pad, LinearLayout.LayoutParams(-1, -2))
+    }
   }
 
   /**
@@ -259,7 +351,7 @@ class RingActivity : Activity() {
     fg: Int, muted: Int, accent: Int, onAccent: Int, secondary: Int, onDismiss: () -> Unit,
   ): View {
     val sentence = DismissChallenge.sentence()
-    val wrong = 0xFFFF6B6B.toInt()
+    val wrong = if (Color.luminance(secondary) > 0.4f) 0xFFB3261E.toInt() else 0xFFFF8A80.toInt()
     val dim = (muted and 0x00FFFFFF) or 0x99000000.toInt()
     val prompt = TextView(this).apply {
       textSize = 28f
@@ -287,36 +379,40 @@ class RingActivity : Activity() {
       imeOptions = EditorInfo.IME_ACTION_DONE or EditorInfo.IME_FLAG_NO_EXTRACT_UI
       importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
     }
+    input.setOnEditorActionListener { _, _, _ -> true } // Done would hide the keyboard.
     var finished = false
 
+    // Typing stops at the first wrong character, so there is only ever one to delete.
     fun render(typed: String) {
-      val span = android.text.SpannableString(sentence)
-      var mistakes = 0
-      for (i in sentence.indices) {
-        when {
-          i < typed.length -> {
-            val ok = typed[i].equals(sentence[i], ignoreCase = true)
-            if (!ok) mistakes++
-            val color = if (ok) fg else wrong
-            span.setSpan(android.text.style.ForegroundColorSpan(color), i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            if (!ok) span.setSpan(android.text.style.BackgroundColorSpan((wrong and 0x00FFFFFF) or 0x33000000), i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-          }
-          i == typed.length -> {
-            span.setSpan(android.text.style.ForegroundColorSpan(fg), i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            span.setSpan(android.text.style.BackgroundColorSpan((accent and 0x00FFFFFF) or 0x55000000), i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            span.setSpan(android.text.style.UnderlineSpan(), i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-          }
-          else -> span.setSpan(android.text.style.ForegroundColorSpan(dim), i, i + 1, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
+      val good = DismissChallenge.correctPrefix(sentence, typed)
+      val mistake = typed.length > good
+      val span = android.text.SpannableStringBuilder()
+      fun put(text: String, vararg styles: Any) {
+        val from = span.length
+        span.append(text)
+        for (s in styles) span.setSpan(s, from, span.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+      }
+      put(sentence.take(good), android.text.style.ForegroundColorSpan(fg))
+      if (good < sentence.length) {
+        val color = if (mistake) wrong else fg
+        val mark = if (mistake) wrong else accent
+        // A space at the end of a line is not drawn, so the one to type next is shown as an underscore.
+        val next = if (sentence[good] == ' ') "_\u200B" else sentence[good].toString()
+        put(
+          next, android.text.style.ForegroundColorSpan(color),
+          android.text.style.BackgroundColorSpan((mark and 0x00FFFFFF) or 0x55000000), android.text.style.UnderlineSpan(),
+        )
+        put(sentence.drop(good + 1), android.text.style.ForegroundColorSpan(dim))
       }
       prompt.text = span
+      val expected = sentence.getOrNull(good)?.let { if (it == ' ') "a space" else "\u201C$it\u201D" }
       status.text = when {
-        typed.isEmpty() -> "Start typing to stop the alarm"
-        mistakes > 0 -> "${typed.length} / ${sentence.length}  \u00B7  $mistakes ${if (mistakes == 1) "mistake" else "mistakes"}, fix them to finish"
-        else -> "${typed.length} / ${sentence.length}"
+        mistake -> "Delete that and type $expected"
+        typed.isEmpty() -> "Type the sentence to stop the alarm"
+        else -> "$good / ${sentence.length}"
       }
-      status.setTextColor(if (mistakes > 0) wrong else muted)
-      if (!finished && typed.length >= sentence.length && mistakes == 0) {
+      status.setTextColor(if (mistake) wrong else muted)
+      if (!finished && good == sentence.length) {
         finished = true
         onDismiss()
         finish()
@@ -327,7 +423,12 @@ class RingActivity : Activity() {
       override fun beforeTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) = Unit
       override fun onTextChanged(t: CharSequence?, a: Int, b: Int, c: Int) = Unit
       override fun afterTextChanged(e: android.text.Editable) {
-        if (e.length > sentence.length) e.delete(sentence.length, e.length)
+        val keep = DismissChallenge.correctPrefix(sentence, e.toString()) + 1
+        if (e.length > keep) {
+          input.performHapticFeedback(HapticFeedbackConstants.REJECT)
+          e.delete(keep, e.length) // Comes back here with the shorter text.
+          return
+        }
         render(e.toString())
       }
     })
@@ -350,36 +451,55 @@ class RingActivity : Activity() {
     }
   }
 
-  private fun answerBox(fg: Int, hintColor: Int, fill: Int) = EditText(this).apply {
-    textSize = 24f
-    setTextColor(fg)
-    setHintTextColor(hintColor)
-    gravity = Gravity.CENTER
-    background = GradientDrawable().apply {
-      setColor(fill)
-      cornerRadius = dp(16).toFloat()
-    }
-    setPadding(dp(16), dp(14), dp(16), dp(14))
-    isSingleLine = true
-  }
-
-  private fun challengeColumn(prompt: View, hint: View, input: EditText, submit: View): View {
-    // Opens the keyboard straight away, and lets the screen scroll above it.
-    window.setSoftInputMode(
-      WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE or WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE,
-    )
-    input.requestFocus()
-    return LinearLayout(this).apply {
-      orientation = LinearLayout.VERTICAL
-      addView(prompt, LinearLayout.LayoutParams(-1, -2))
-      addView(hint, LinearLayout.LayoutParams(-1, -2))
-      addView(input, LinearLayout.LayoutParams(-1, -2).apply { bottomMargin = dp(14) })
-      addView(submit, LinearLayout.LayoutParams(-1, -2))
-    }
-  }
-
   override fun onDestroy() {
     runCatching { unregisterReceiver(stopped) }
     super.onDestroy()
+  }
+}
+
+/** The app's icon in a disc, with rings spreading out from it like sound. Still when animations are turned off. */
+private class PulseView(context: Context, private val accent: Int, onAccent: Int) : View(context) {
+  private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = accent }
+  private val icon = context.getDrawable(R.drawable.ic_stat_nudge)!!.mutate().apply { setTint(onAccent) }
+  private var phase = 0.35f
+  private val pulse = ValueAnimator.ofFloat(0f, 1f).apply {
+    duration = 2600
+    repeatCount = ValueAnimator.INFINITE
+    interpolator = LinearInterpolator()
+    addUpdateListener {
+      phase = it.animatedValue as Float
+      invalidate()
+    }
+  }
+
+  init {
+    importantForAccessibility = IMPORTANT_FOR_ACCESSIBILITY_NO
+  }
+
+  override fun onAttachedToWindow() {
+    super.onAttachedToWindow()
+    if (ValueAnimator.areAnimatorsEnabled()) pulse.start()
+  }
+
+  override fun onDetachedFromWindow() {
+    pulse.cancel()
+    super.onDetachedFromWindow()
+  }
+
+  override fun onDraw(canvas: Canvas) {
+    val cx = width / 2f
+    val cy = height / 2f
+    val outer = minOf(cx, cy)
+    val inner = outer * 0.46f
+    for (i in 0 until 3) {
+      val t = (phase + i / 3f) % 1f
+      paint.alpha = (70 * (1f - t)).toInt()
+      canvas.drawCircle(cx, cy, inner + (outer - inner) * t, paint)
+    }
+    paint.alpha = 255
+    canvas.drawCircle(cx, cy, inner, paint)
+    val half = (inner * 0.62f).toInt()
+    icon.setBounds((cx - half).toInt(), (cy - half).toInt(), (cx + half).toInt(), (cy + half).toInt())
+    icon.draw(canvas)
   }
 }

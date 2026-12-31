@@ -1,5 +1,12 @@
 package com.irahuldutta02.nudge.ui
 
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.ui.res.painterResource
+import com.irahuldutta02.nudge.R
+import androidx.compose.material.icons.rounded.Layers
+import androidx.compose.material.icons.outlined.Lock
 import android.Manifest
 import android.content.Context
 import android.content.Intent
@@ -25,7 +32,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material3.Button
 import androidx.compose.material3.TextButton
-import com.irahuldutta02.nudge.logic.Mode
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.foundation.layout.height
@@ -137,10 +143,6 @@ private fun needsBatteryConfirm(): Boolean = !Build.MANUFACTURER.equals("google"
 @Composable
 fun PermissionGate(
   permissions: PermissionsController,
-  themeId: String,
-  mode: Mode,
-  onTheme: (String) -> Unit,
-  onMode: (Mode) -> Unit,
   content: @Composable () -> Unit,
 ) {
   val ctx = LocalContext.current
@@ -156,9 +158,8 @@ fun PermissionGate(
   when {
     permissions.error != null -> ErrorState(permissions.error!!, "Nudge can't check permissions") { permissions.refresh() }
     done == null -> LoadingState()
-    !welcomed -> WelcomeScreen(themeId, mode, onTheme, onMode) { Prefs.setFlag(ctx, WELCOMED, true); welcomed = true }
+    !welcomed -> WelcomeScreen { Prefs.setFlag(ctx, WELCOMED, true); welcomed = true }
     !allDone -> SetupScreen(
-      themeId = themeId, mode = mode, onTheme = onTheme, onMode = onMode,
       done = done,
       systemBatteryOk = raw?.get("batteryOptimization") == true,
       batteryConfirmed = done["batteryOptimization"] == true,
@@ -174,10 +175,10 @@ fun PermissionGate(
 }
 
 @Composable
-fun WelcomeScreen(themeId: String, mode: Mode, onTheme: (String) -> Unit, onMode: (Mode) -> Unit, onStart: () -> Unit) {
+fun WelcomeScreen(onStart: () -> Unit) {
   val scheme = MaterialTheme.colorScheme
   Column(
-    Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().padding(24.dp),
+    Modifier.fillMaxSize().background(Brush.verticalGradient(0f to scheme.primaryContainer, 0.6f to scheme.background)).statusBarsPadding().navigationBarsPadding().padding(24.dp),
     horizontalAlignment = Alignment.CenterHorizontally,
   ) {
     Column(
@@ -185,26 +186,38 @@ fun WelcomeScreen(themeId: String, mode: Mode, onTheme: (String) -> Unit, onMode
       horizontalAlignment = Alignment.CenterHorizontally,
       verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
     ) {
-      Surface(shape = RoundedCornerShape(32.dp), color = scheme.primaryContainer, modifier = Modifier.size(112.dp)) {
-        Box(contentAlignment = Alignment.Center) {
-          Icon(Icons.Rounded.Alarm, null, Modifier.size(56.dp), tint = scheme.onPrimaryContainer)
-        }
+      Box(Modifier.size(128.dp).clip(RoundedCornerShape(36.dp)).background(Color.White)) {
+        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.fillMaxSize())
       }
-      Text("Nudge", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
+      Text("Welcome to Nudge", style = MaterialTheme.typography.headlineLarge, textAlign = TextAlign.Center)
       Text(
-        "Alarms that work the way your day does: grouped, scheduled by calendar, and always on time.",
+        "Alarms that fit your days.",
         style = MaterialTheme.typography.bodyLarge, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center,
       )
-      Text(
-        "Next, Nudge needs ${PERMISSIONS.size} permissions so your alarms ring on time, even when the app is closed.",
-        style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center,
-        modifier = Modifier.padding(top = 8.dp),
-      )
-      Text("Choose your look", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 16.dp))
-      ThemePicker(themeId, onTheme)
-      ChoiceChips(Mode.entries, mode, { it.label }, onMode)
+      Column(Modifier.fillMaxWidth().padding(top = 16.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Feature(Icons.Outlined.AlarmOn, "Rings on time", "Even with the app closed or after a restart")
+        Feature(Icons.Rounded.Layers, "Groups", "A whole wake-up sequence in one switch")
+        Feature(Icons.Outlined.Lock, "Private", "No account, no tracking, works offline")
+      }
     }
-    Button(onClick = onStart, modifier = Modifier.fillMaxWidth()) { Text("Get started") }
+    Hint("Next: ${PERMISSIONS.size} permissions, so alarms can ring.", Modifier.padding(bottom = 12.dp))
+    Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(56.dp)) {
+      Text("Get started", style = MaterialTheme.typography.titleMedium)
+    }
+  }
+}
+
+@Composable
+private fun Feature(icon: ImageVector, title: String, text: String) {
+  val scheme = MaterialTheme.colorScheme
+  Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+    Surface(shape = CircleShape, color = scheme.secondaryContainer, modifier = Modifier.size(48.dp)) {
+      Box(contentAlignment = Alignment.Center) { Icon(icon, null, tint = scheme.onSecondaryContainer) }
+    }
+    Column {
+      Text(title, style = MaterialTheme.typography.titleMedium)
+      Text(text, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant)
+    }
   }
 }
 
@@ -221,10 +234,6 @@ private fun permissionIcon(key: String): ImageVector = when (key) {
  */
 @Composable
 fun SetupScreen(
-  themeId: String,
-  mode: Mode,
-  onTheme: (String) -> Unit,
-  onMode: (Mode) -> Unit,
   done: Map<String, Boolean>,
   systemBatteryOk: Boolean,
   batteryConfirmed: Boolean,
@@ -257,9 +266,6 @@ fun SetupScreen(
         modifier = Modifier.fillMaxWidth().height(8.dp).clip(CircleShape),
         trackColor = scheme.surfaceContainerHigh,
       )
-      Text("Theme", style = MaterialTheme.typography.titleSmall)
-      ThemePicker(themeId, onTheme)
-      ChoiceChips(Mode.entries, mode, { it.label }, onMode)
       for (p in PERMISSIONS) {
         val ok = done[p.key] == true
         val isCurrent = p.key == current

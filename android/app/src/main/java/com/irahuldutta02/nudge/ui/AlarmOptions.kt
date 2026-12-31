@@ -1,5 +1,14 @@
 package com.irahuldutta02.nudge.ui
 
+import androidx.compose.foundation.layout.heightIn
+import java.time.LocalDateTime
+import androidx.compose.material.icons.rounded.Fullscreen
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.TouchApp
+import androidx.compose.material.icons.rounded.SwipeRight
+import androidx.compose.material.icons.rounded.Calculate
+import androidx.compose.material.icons.rounded.Keyboard
 import android.app.Activity
 import android.content.Intent
 import android.media.RingtoneManager
@@ -22,7 +31,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.Close
-import androidx.compose.material3.AssistChip
+import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -35,6 +46,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -69,6 +81,19 @@ private val DISMISS_ACTIONS = listOf(
   Triple(Alarm.DISMISS_TYPING, "Type a sentence", "Type a sentence word for word to stop it"),
 )
 
+private val RING_ICONS = mapOf(
+  Alarm.RING_FULL to Icons.Rounded.Fullscreen,
+  Alarm.RING_NOTIFICATION to Icons.Rounded.NotificationsActive,
+  Alarm.RING_SILENT to Icons.Rounded.NotificationsOff,
+)
+
+private val DISMISS_ICONS = mapOf(
+  Alarm.DISMISS_BUTTON to Icons.Rounded.TouchApp,
+  Alarm.DISMISS_SWIPE to Icons.Rounded.SwipeRight,
+  Alarm.DISMISS_MATH to Icons.Rounded.Calculate,
+  Alarm.DISMISS_TYPING to Icons.Rounded.Keyboard,
+)
+
 private val UNIT = mapOf(RepeatMode.DAILY to "day", RepeatMode.WEEK to "week", RepeatMode.MONTHLY to "month", RepeatMode.YEARLY to "year")
 private val START_LABEL = mapOf(
   RepeatMode.DAILY to "Starts on",
@@ -84,11 +109,6 @@ private fun longDate(key: String): String {
   return "$wd, $m ${d.dayOfMonth}, ${d.year}"
 }
 
-private fun shortDate(key: String): String {
-  val d = parseDateKey(key)
-  return "${d.dayOfMonth} ${d.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())} ${d.year}"
-}
-
 /**
  * The settings shared by the alarm editor and the group generator: repeat, ring style, sound,
  * volume, vibration, Do Not Disturb, how to dismiss, and snooze. [mode] is editor state (it can be
@@ -100,6 +120,7 @@ fun AlarmOptions(alarm: Alarm, mode: RepeatMode, onMode: (RepeatMode) -> Unit, o
   val ctx = LocalContext.current
   var soundTitle by remember { mutableStateOf(Sounds.title(ctx, alarm.soundUri)) }
   var datePicker by remember { mutableStateOf<String?>(null) } // "start" or "end"
+  var addingDates by remember { mutableStateOf(false) }
   val anchor = alarm.anchor.ifBlank { dateKey(today()) }
 
   val soundPicker = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
@@ -114,13 +135,15 @@ fun AlarmOptions(alarm: Alarm, mode: RepeatMode, onMode: (RepeatMode) -> Unit, o
   }
 
   Section("Repeat") {
-    ChoiceChips(RepeatMode.entries, mode, { it.label }) { m ->
-      onMode(m)
-      onChange(withRepeatMode(alarm, m))
+    Cell {
+      TileGrid(RepeatMode.entries.map { Tile(it, if (it == RepeatMode.DATES) "Dates" else it.label) }, mode, 3) { m ->
+        onMode(m)
+        onChange(withRepeatMode(alarm, m))
+      }
+      if (mode == RepeatMode.ONCE) Hint("Rings at the next occurrence of this time, then switches off.")
     }
-    when (mode) {
-      RepeatMode.ONCE -> Hint("Rings once at the next occurrence of this time, then switches off.")
-      RepeatMode.WEEK -> {
+    if (mode == RepeatMode.WEEK) {
+      Cell {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
           for (d in DAYS) {
             DayCircle(d.short, d.name, alarm.days and d.bit != 0) {
@@ -133,39 +156,48 @@ fun AlarmOptions(alarm: Alarm, mode: RepeatMode, onMode: (RepeatMode) -> Unit, o
             Chip(label, alarm.days == mask) { onChange(alarm.copy(days = if (alarm.days == mask) 0 else mask)) }
           }
         }
-        Hint(if (alarm.days != 0) "Repeats on the selected days." else "No days selected: rings once, then switches off.")
+        if (alarm.days == 0) Hint("No days selected: rings once, then switches off.")
       }
-      else -> {}
     }
     if (mode == RepeatMode.DAILY || mode == RepeatMode.WEEK || mode == RepeatMode.MONTHLY || mode == RepeatMode.YEARLY) {
       val unit = UNIT.getValue(mode)
       Stepper(
-        label = "Every " + if (alarm.interval == 1) unit else "${alarm.interval} ${unit}s",
-        value = alarm.interval, min = 1, max = 99,
+        label = "Repeat every", value = alarm.interval, min = 1, max = 99,
+        text = if (alarm.interval == 1) unit else "${alarm.interval} ${unit}s",
       ) { onChange(alarm.copy(interval = it, anchor = anchor)) }
       ValueRow(START_LABEL.getValue(mode), longDate(anchor)) { datePicker = "start" }
       ValueRow("Ends", if (alarm.endDate.isNotEmpty()) longDate(alarm.endDate) else "Never") { datePicker = "end" }
-      if (alarm.endDate.isNotEmpty()) Chip("Never end", false) { onChange(alarm.copy(endDate = "")) }
+      if (alarm.endDate.isNotEmpty()) Cell { Chip("Never end", false) { onChange(alarm.copy(endDate = "")) } }
     }
     if (mode == RepeatMode.DATES) {
-      CalendarPicker(alarm.dates) { key ->
-        val dates = alarm.dates
-        onChange(alarm.copy(dates = if (key in dates) dates - key else (dates + key).sorted()))
-      }
-      Hint(
-        if (alarm.dates.isEmpty()) "Tap days to select them. The alarm rings only on the selected dates."
-        else "${alarm.dates.size} ${if (alarm.dates.size == 1) "date" else "dates"} selected. Tap a date below to remove it.",
-      )
-      FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        for (key in alarm.dates.sorted()) {
-          AssistChip(
-            onClick = { onChange(alarm.copy(dates = alarm.dates - key)) },
-            label = { Text(shortDate(key)) },
-            trailingIcon = { Icon(Icons.Rounded.Close, "Remove ${longDate(key)}", Modifier.size(18.dp)) },
+      for (key in alarm.dates.sorted()) DateRow(longDate(key), datePassed(key, alarm)) { onChange(alarm.copy(dates = alarm.dates - key)) }
+      Surface(onClick = { addingDates = true }, color = MaterialTheme.colorScheme.surfaceContainer, shape = CellShape, modifier = Modifier.fillMaxWidth()) {
+        Row(
+          Modifier.heightIn(min = 60.dp).padding(horizontal = 16.dp),
+          verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+          Icon(Icons.Rounded.Add, null, tint = MaterialTheme.colorScheme.primary)
+          Text(
+            if (alarm.dates.isEmpty()) "Add a date to ring on" else "Add date",
+            style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
           )
         }
       }
     }
+  }
+
+  if (addingDates && mode == RepeatMode.DATES) {
+    AlertDialog(
+      onDismissRequest = { addingDates = false },
+      title = { Text("Add dates") },
+      text = {
+        CalendarPicker(alarm.dates) { key ->
+          val dates = alarm.dates
+          onChange(alarm.copy(dates = if (key in dates) dates - key else (dates + key).sorted()))
+        }
+      },
+      confirmButton = { TextButton(onClick = { addingDates = false }) { Text("Done") } },
+    )
   }
 
   datePicker?.let { which ->
@@ -182,8 +214,11 @@ fun AlarmOptions(alarm: Alarm, mode: RepeatMode, onMode: (RepeatMode) -> Unit, o
   }
 
   Section("Ring style") {
-    for ((style, label, hint) in RING_STYLES) {
-      OptionRow(label, hint, alarm.ringStyle == style) { onChange(alarm.copy(ringStyle = style)) }
+    Cell {
+      TileGrid(RING_STYLES.map { Tile(it.first, it.second, RING_ICONS.getValue(it.first)) }, alarm.ringStyle, 3) {
+        onChange(alarm.copy(ringStyle = it))
+      }
+      Hint(RING_STYLES.first { it.first == alarm.ringStyle }.third)
     }
   }
 
@@ -204,26 +239,47 @@ fun AlarmOptions(alarm: Alarm, mode: RepeatMode, onMode: (RepeatMode) -> Unit, o
       SwitchRow("Vibrate", null, alarm.vibrate) { onChange(alarm.copy(vibrate = it)) }
       SwitchRow(
         "Ring in Do Not Disturb",
-        "Off: only a quiet notification while Do Not Disturb is on",
+        if (alarm.ignoreDnd) "Rings even when Do Not Disturb is on" else "Only a quiet notification during Do Not Disturb",
         alarm.ignoreDnd,
       ) { onChange(alarm.copy(ignoreDnd = it)) }
       SwitchRow(
-        "Ignore device alarm volume",
-        "Off: uses your phone's alarm volume. On: rings at full volume",
+        "Always full volume",
+        if (alarm.volume > 0) "Ignores your phone's alarm volume" else "Uses your phone's alarm volume",
         alarm.volume > 0,
       ) { onChange(alarm.copy(volume = if (it) 100 else 0)) }
     }
 
-    Section("Dismiss with", footer = "Snooze, when on, is always one tap.") {
-      for ((action, label, hint) in DISMISS_ACTIONS) {
-        OptionRow(label, hint, alarm.dismissAction == action) { onChange(alarm.copy(dismissAction = action)) }
+    Section("Dismiss with") {
+      Cell {
+        TileGrid(DISMISS_ACTIONS.map { Tile(it.first, it.second, DISMISS_ICONS.getValue(it.first)) }, alarm.dismissAction, 2) {
+          onChange(alarm.copy(dismissAction = it))
+        }
+        Hint(DISMISS_ACTIONS.first { it.first == alarm.dismissAction }.third)
       }
     }
 
-    Section("Snooze", footer = "Snooze appears on the ring screen and in the notification.") {
-      ChoiceChips(SNOOZE_OPTIONS, alarm.snoozeMinutes, { if (it == 0) "Off" else "$it min" }) {
-        onChange(alarm.copy(snoozeMinutes = it))
+    Section("Snooze", footer = "Always one tap, on the ring screen and in the notification.") {
+      Cell {
+        Segmented(SNOOZE_OPTIONS, alarm.snoozeMinutes, { if (it == 0) "Off" else "$it min" }) {
+          onChange(alarm.copy(snoozeMinutes = it))
+        }
       }
+    }
+  }
+}
+
+private fun datePassed(key: String, alarm: Alarm) =
+  !parseDateKey(key).atTime(alarm.hour, alarm.minute).isAfter(LocalDateTime.now())
+
+/** One chosen date with a button that removes it. A date that is over is dimmed and says so. */
+@Composable
+private fun DateRow(date: String, passed: Boolean, onRemove: () -> Unit) {
+  val scheme = MaterialTheme.colorScheme
+  Surface(color = scheme.surfaceContainer, shape = CellShape, modifier = Modifier.fillMaxWidth()) {
+    Row(Modifier.heightIn(min = 56.dp).padding(start = 16.dp, end = 4.dp), verticalAlignment = Alignment.CenterVertically) {
+      Text(date, Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge, color = if (passed) scheme.onSurfaceVariant.copy(alpha = 0.7f) else scheme.onSurface)
+      if (passed) Text("Passed", style = MaterialTheme.typography.labelMedium, color = scheme.onSurfaceVariant)
+      IconButton(onClick = onRemove) { Icon(Icons.Rounded.Close, "Remove $date", Modifier.size(20.dp), tint = scheme.onSurfaceVariant) }
     }
   }
 }
@@ -277,7 +333,7 @@ fun CalendarPicker(selected: List<String>, onToggle: (String) -> Unit) {
                 onClick = { onToggle(key) },
                 enabled = !past,
                 shape = CircleShape,
-                color = if (on) scheme.primary else scheme.surfaceContainer,
+                color = if (on) scheme.primary else Color.Transparent,
                 contentColor = if (on) scheme.onPrimary else if (past) scheme.onSurfaceVariant.copy(alpha = 0.4f) else scheme.onSurface,
                 border = if (!on && date == todayDate) BorderStroke(1.dp, scheme.outline) else null,
                 modifier = Modifier.fillMaxWidth().aspectRatio(1f).semantics { contentDescription = longDate(key) },

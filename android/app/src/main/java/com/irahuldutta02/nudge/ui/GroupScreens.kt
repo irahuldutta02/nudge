@@ -1,5 +1,9 @@
 package com.irahuldutta02.nudge.ui
 
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.LayersClear
+import androidx.compose.material3.IconButton
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
@@ -20,15 +24,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Alarm
 import androidx.compose.material.icons.rounded.AlarmAdd
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -79,6 +80,9 @@ fun GroupNewScreen(onBack: () -> Unit, onCreated: (Long) -> Unit, onPickExisting
   var mode by remember { mutableStateOf(RepeatMode.WEEK) }
   var saving by remember { mutableStateOf(false) }
   var showTime by remember { mutableStateOf(false) }
+  var nameError by remember { mutableStateOf(false) }
+  val start = remember { options }
+  val leave = discardGuard(name.isNotEmpty() || count != 4 || interval != 10 || options != start, onBack)
 
   val problem = validateGeneration(count, interval)
   val preview = if (problem != null) emptyList() else
@@ -87,11 +91,12 @@ fun GroupNewScreen(onBack: () -> Unit, onCreated: (Long) -> Unit, onPickExisting
   fun create() {
     val trimmed = name.trim()
     if (trimmed.isEmpty()) {
-      AlarmRepository.show("Name the group", "Give the group a name, like \u201CWake up\u201D.")
+      nameError = true
+      AlarmRepository.notify("Give the group a name first")
       return
     }
     if (mode == RepeatMode.DATES && options.dates.isEmpty()) {
-      AlarmRepository.show("Pick a date", "Select at least one date, or pick another repeat option.")
+      AlarmRepository.notify("Add at least one date")
       return
     }
     saving = true
@@ -100,13 +105,16 @@ fun GroupNewScreen(onBack: () -> Unit, onCreated: (Long) -> Unit, onPickExisting
       val id = AlarmRepository.run(ctx, "Could not create the group") {
         AlarmStore.createGroupWithAlarms(it, AlarmGroup(name = trimmed, enabled = true), alarms)
       }
-      if (id != null) onCreated(id) else saving = false
+      if (id != null) {
+        AlarmRepository.notify("$trimmed created with ${alarms.size} ${if (alarms.size == 1) "alarm" else "alarms"}")
+        onCreated(id)
+      } else saving = false
     }
   }
 
   StackScreen(
-    title = "Create group alarms",
-    onBack = onBack,
+    title = "New alarm group",
+    onBack = leave,
     close = true,
     actionLabel = "Create",
     actionEnabled = !saving && problem == null,
@@ -116,19 +124,16 @@ fun GroupNewScreen(onBack: () -> Unit, onCreated: (Long) -> Unit, onPickExisting
       Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-      Section("Group name") {
-        OutlinedTextField(
- shape = RowShape,
-          value = name, onValueChange = { name = it.take(40) },
-          placeholder = { Text("Wake up") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        )
-      }
+      NameField(name, nameError) { name = it; nameError = false }
 
       Section("Schedule") {
         ValueRow("First alarm", formatTime(ctx, options.hour, options.minute)) { showTime = true }
         Stepper("Number of alarms", count, 1, MAX_GROUP_ALARMS) { count = it }
-        Text("Minutes between alarms", style = MaterialTheme.typography.bodyLarge)
-        ChoiceChips(INTERVALS, interval, { it.toString() }) { interval = it }
+        Cell {
+          Text("Minutes between alarms", style = MaterialTheme.typography.bodyLarge)
+          Segmented(INTERVALS, interval, { it.toString() }) { interval = it }
+        }
+        Cell {
         if (problem != null) {
           Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         } else {
@@ -137,6 +142,7 @@ fun GroupNewScreen(onBack: () -> Unit, onCreated: (Long) -> Unit, onPickExisting
             style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
           TimeChips(preview.map { formatTime(ctx, it.hour, it.minute) })
+        }
         }
       }
 
@@ -154,6 +160,9 @@ fun GroupNewScreen(onBack: () -> Unit, onCreated: (Long) -> Unit, onPickExisting
   }
 }
 
+/** The alarms that are not in any group. */
+fun ungrouped(state: AlarmsState) = state.alarms.filter { a -> state.groups.none { it.id == a.alarm.groupId } }
+
 /** "Group alarms": pick alarms you already have and put them in a new group. */
 @Composable
 fun GroupPickScreen(state: AlarmsState, onBack: () -> Unit, onCreated: (Long) -> Unit, onAddAlarm: () -> Unit) {
@@ -161,6 +170,7 @@ fun GroupPickScreen(state: AlarmsState, onBack: () -> Unit, onCreated: (Long) ->
   val scope = rememberCoroutineScope()
   var name by remember { mutableStateOf("") }
   var selected by remember { mutableStateOf(listOf<Long>()) }
+  val free = ungrouped(state)
   var saving by remember { mutableStateOf(false) }
 
   fun create() {
@@ -191,8 +201,8 @@ fun GroupPickScreen(state: AlarmsState, onBack: () -> Unit, onCreated: (Long) ->
     when {
       state.loading -> LoadingState()
       state.error != null -> ErrorState(state.error)
-      state.alarms.isEmpty() -> MessageState(
-        Icons.Rounded.AlarmAdd, "No alarms to group", "Create some alarms first, then group them here.", "Add alarm", onAddAlarm,
+      free.isEmpty() -> MessageState(
+        Icons.Rounded.AlarmAdd, "No alarms to group", "Alarms that are not in a group yet show up here.", "Add alarm", onAddAlarm,
       )
       else -> LazyColumn(
         Modifier.fillMaxSize(),
@@ -202,20 +212,21 @@ fun GroupPickScreen(state: AlarmsState, onBack: () -> Unit, onCreated: (Long) ->
         item {
           Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedTextField(
- shape = RowShape,
+              shape = RoundedCornerShape(16.dp),
               value = name, onValueChange = { name = it.take(40) }, label = { Text("Group name") },
               singleLine = true, modifier = Modifier.fillMaxWidth(),
             )
-            Hint("Choose the alarms to put in this group. An alarm can be in one group at a time.", Modifier.padding(horizontal = 16.dp))
+            Hint("Choose the alarms to put in this group. Alarms already in a group are not listed.", Modifier.padding(horizontal = 16.dp))
           }
         }
-        items(state.alarms, key = { it.alarm.id }) { item ->
+        items(free, key = { it.alarm.id }) { item ->
           val a = item.alarm
           val on = a.id in selected
-          val current = state.groups.firstOrNull { it.id == a.groupId }?.name
           Card(
-            shape = RoundedCornerShape(16.dp),
-            colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer),
+            shape = CardShape,
+            colors = CardDefaults.cardColors(
+              containerColor = if (on) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surfaceContainer,
+            ),
           ) {
             Row(
               Modifier.fillMaxWidth()
@@ -226,9 +237,9 @@ fun GroupPickScreen(state: AlarmsState, onBack: () -> Unit, onCreated: (Long) ->
             ) {
               Checkbox(checked = on, onCheckedChange = null)
               Column(Modifier.weight(1f)) {
-                Text(formatTime(ctx, a.hour, a.minute), style = MaterialTheme.typography.titleMedium)
+                TimeText(formatTime(ctx, a.hour, a.minute), 24.sp, MaterialTheme.colorScheme.onSurface)
                 Text(
-                  "${a.label.ifEmpty { "Alarm" }}  ·  ${repeatSummary(a)}" + (current?.let { "  ·  now in $it" } ?: ""),
+                  "${a.label.ifEmpty { "Alarm" }}  ·  ${repeatSummary(a)}",
                   style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant,
                   maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
@@ -279,19 +290,24 @@ private fun GroupSettingsScreen(state: AlarmsState, group: AlarmGroup, onBack: (
   var saving by remember { mutableStateOf(false) }
   var showTime by remember { mutableStateOf(false) }
   var confirmDelete by remember { mutableStateOf(false) }
+  var nameError by remember { mutableStateOf(false) }
   val on = if (members.isNotEmpty()) members.any { it.enabled } else group.enabled
 
   val problem = validateGeneration(count, interval)
   val scheduleChanged = count != startCount || interval != startGap || options.hour != startHour || options.minute != startMinute
 
+  // Switching the group on or off applies at once, so it is left out of what counts as unsaved.
+  val leave = discardGuard(name != group.name || scheduleChanged || options.copy(enabled = template.enabled) != template, onBack)
+
   fun save() {
     val trimmed = name.trim()
     if (trimmed.isEmpty()) {
-      AlarmRepository.show("Name the group", "Give the group a name, like \u201CWake up\u201D.")
+      nameError = true
+      AlarmRepository.notify("Give the group a name first")
       return
     }
     if (mode == RepeatMode.DATES && options.dates.isEmpty()) {
-      AlarmRepository.show("Pick a date", "Select at least one date, or pick another repeat option.")
+      AlarmRepository.notify("Add at least one date")
       return
     }
     saving = true
@@ -300,14 +316,18 @@ private fun GroupSettingsScreen(state: AlarmsState, group: AlarmGroup, onBack: (
       val ok = AlarmRepository.run(ctx, "Could not save the group") {
         AlarmStore.updateGroupSettings(it, group.copy(name = trimmed), options, regenerated)
       }
-      if (ok != null) onBack() else saving = false
+      if (ok != null) {
+        AlarmRepository.notify("Group saved")
+        onBack()
+      } else saving = false
     }
   }
 
   StackScreen(
     title = "Group settings",
-    onBack = onBack,
+    onBack = leave,
     close = true,
+    actions = { IconButton(onClick = { confirmDelete = true }) { Icon(Icons.Outlined.Delete, "Delete group") } },
     actionLabel = "Save",
     actionEnabled = !saving && problem == null,
     onAction = ::save,
@@ -316,13 +336,10 @@ private fun GroupSettingsScreen(state: AlarmsState, group: AlarmGroup, onBack: (
       Modifier.verticalScroll(rememberScrollState()).padding(16.dp),
       verticalArrangement = Arrangement.spacedBy(24.dp),
     ) {
-      Section("Group name") {
-        OutlinedTextField(
-          shape = RowShape,
-          value = name, onValueChange = { name = it.take(40) },
-          placeholder = { Text("Wake up") }, singleLine = true, modifier = Modifier.fillMaxWidth(),
-        )
-        SwitchRow("Group on", "Turns every alarm in the group on or off", on) { v ->
+      NameField(name, nameError) { name = it; nameError = false }
+
+      Section(null) {
+        SwitchRow("Group on", "Applies right away to every alarm in it", on) { v ->
           scope.launch { AlarmRepository.run(ctx) { AlarmStore.setGroupEnabled(it, group.id, v) } }
         }
       }
@@ -333,8 +350,11 @@ private fun GroupSettingsScreen(state: AlarmsState, group: AlarmGroup, onBack: (
       ) {
         ValueRow("First alarm", formatTime(ctx, options.hour, options.minute)) { showTime = true }
         Stepper("Number of alarms", count, 1, MAX_GROUP_ALARMS) { count = it }
-        Text("Minutes between alarms", style = MaterialTheme.typography.bodyLarge)
-        ChoiceChips(INTERVALS, interval, { it.toString() }) { interval = it }
+        Cell {
+          Text("Minutes between alarms", style = MaterialTheme.typography.bodyLarge)
+          Segmented(INTERVALS, interval, { it.toString() }) { interval = it }
+        }
+        Cell {
         if (problem != null) {
           Text(problem, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
         } else {
@@ -345,15 +365,10 @@ private fun GroupSettingsScreen(state: AlarmsState, group: AlarmGroup, onBack: (
           )
           TimeChips(times)
         }
+        }
       }
 
       AlarmOptions(options, mode, onMode = { mode = it }, onChange = { options = it })
-
-      OutlinedButton(
-        onClick = { confirmDelete = true },
-        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-        modifier = Modifier.fillMaxWidth(),
-      ) { Text("Delete group") }
     }
   }
 
@@ -370,19 +385,24 @@ private fun GroupSettingsScreen(state: AlarmsState, group: AlarmGroup, onBack: (
         if (AlarmRepository.run(ctx) { AlarmStore.deleteGroup(it, group.id, alarmsToo) } != null) onBack()
       }
     }
-    AlertDialog(
-      onDismissRequest = { confirmDelete = false },
-      title = { Text("Delete ${group.name}?") },
-      text = { Text("The group has ${members.size} ${if (members.size == 1) "alarm" else "alarms"}.") },
-      confirmButton = {
-        Row {
-          TextButton(onClick = { delete(false) }) { Text("Keep alarms") }
-          TextButton(onClick = { delete(true) }) { Text("Delete alarms too", color = MaterialTheme.colorScheme.error) }
-        }
-      },
-      dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } },
-    )
+    val n = "${members.size} ${if (members.size == 1) "alarm" else "alarms"}"
+    ActionSheet("Delete ${group.name}?", "The group has $n.", onDismiss = { confirmDelete = false }) {
+      SheetAction(Icons.Outlined.LayersClear, "Ungroup", "Remove the group and keep its alarms") { delete(false) }
+      SheetAction(Icons.Outlined.Delete, "Delete group and alarms", "This cannot be undone", danger = true) { delete(true) }
+    }
   }
+}
+
+@Composable
+private fun NameField(name: String, error: Boolean, onChange: (String) -> Unit) {
+  OutlinedTextField(
+    shape = RoundedCornerShape(16.dp),
+    value = name, onValueChange = { onChange(it.take(40)) },
+    label = { Text("Group name") }, placeholder = { Text("Wake up") },
+    isError = error,
+    supportingText = if (error) { { Text("A name is needed") } } else null,
+    singleLine = true, modifier = Modifier.fillMaxWidth(),
+  )
 }
 
 /** The times a group rings at, as an even grid of equal-width chips: easy to scan and compare. */

@@ -18,6 +18,9 @@ data class AlarmsState(
 /** A message for the user, shown once as a dialog. */
 data class Message(val title: String, val text: String)
 
+/** Not a data class: the same words twice are two notices. */
+class Notice(val text: String, val action: String? = null, val onAction: suspend () -> Unit = {})
+
 /**
  * Mirrors the database (owned by [AlarmStore], so receivers can use it with the app closed) for the
  * UI. Reloads after every change and whenever the app returns to the foreground.
@@ -28,6 +31,18 @@ object AlarmRepository {
 
   private val _message = MutableStateFlow<Message?>(null)
   val message: StateFlow<Message?> = _message.asStateFlow()
+
+  /** A short confirmation shown at the bottom of the screen; it needs no answer. */
+  private val _notice = MutableStateFlow<Notice?>(null)
+  val notice: StateFlow<Notice?> = _notice.asStateFlow()
+
+  fun notify(text: String, action: String? = null, onAction: suspend () -> Unit = {}) {
+    _notice.value = Notice(text, action, onAction)
+  }
+
+  fun noticeShown(n: Notice) {
+    _notice.compareAndSet(n, null)
+  }
 
   fun show(title: String, text: String) {
     _message.value = Message(title, text)

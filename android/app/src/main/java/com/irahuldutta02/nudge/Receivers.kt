@@ -27,6 +27,10 @@ class AlarmReceiver : BroadcastReceiver() {
       RingService.start(ctx, id)
       return
     }
+    if (id == AlarmScheduler.TIMER_ID || id == AlarmScheduler.POMODORO_ID) {
+      Clocks.fired(ctx, id)
+      return
+    }
     val db = AlarmDb.get(ctx)
     val alarm = db.alarm(id) ?: return
     if (!alarm.enabled) return

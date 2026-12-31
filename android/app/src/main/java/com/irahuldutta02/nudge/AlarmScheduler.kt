@@ -14,6 +14,9 @@ object AlarmScheduler {
   const val TEST_ID = -1L
   /** Id used to preview an alarm's sound, vibration and ring screen without saving or scheduling it. */
   const val PREVIEW_ID = -2L
+  /** The countdown timer and the Pomodoro, whose state is in [Clocks]. */
+  const val TIMER_ID = -3L
+  const val POMODORO_ID = -4L
 
   private fun alarmManager(ctx: Context) = ctx.getSystemService(AlarmManager::class.java)
 
@@ -43,6 +46,8 @@ object AlarmScheduler {
     }
   }
 
+  fun scheduleAt(ctx: Context, id: Long, at: Long) = set(ctx, id, at)
+
   fun cancel(ctx: Context, id: Long) {
     firePending(ctx, id, false)?.let {
       alarmManager(ctx).cancel(it)
@@ -58,6 +63,7 @@ object AlarmScheduler {
 
   fun scheduleAll(ctx: Context) {
     for (a in AlarmDb.get(ctx).alarms()) schedule(ctx, a)
+    Clocks.rearm(ctx)
   }
 
   /** Fires a throwaway alarm so the whole ring path can be tried without creating real alarms. */
