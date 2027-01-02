@@ -55,6 +55,15 @@ object AlarmScheduler {
     }
   }
 
+  /**
+   * Sends [action] to [ClockReceiver] in about a minute, or stops that. It never wakes the phone: with
+   * the screen off nobody sees the bar it moves.
+   */
+  fun tick(ctx: Context, action: String, on: Boolean) {
+    val pi = PendingIntent.getBroadcast(ctx, 0, Intent(ctx, ClockReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+    if (on) alarmManager(ctx).set(AlarmManager.RTC, System.currentTimeMillis() + 60_000L, pi) else alarmManager(ctx).cancel(pi)
+  }
+
   /** (Re)schedules one alarm, or cancels it when it has no future ring. */
   fun schedule(ctx: Context, alarm: Alarm) {
     val t = NextTrigger.compute(alarm, System.currentTimeMillis())

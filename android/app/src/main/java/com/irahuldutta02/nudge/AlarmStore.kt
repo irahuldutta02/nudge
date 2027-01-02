@@ -21,15 +21,23 @@ object AlarmStore {
   /** Saves an edited alarm. Editing clears any snooze or skip, since they referred to the old time. */
   fun save(ctx: Context, input: Alarm): Long {
     val a = input.copy(snoozedUntil = 0, skipDate = null)
-    val id = AlarmDb.get(ctx).upsertAlarm(a)
+    val db = AlarmDb.get(ctx)
+    val oldGroup = if (a.id != 0L) db.alarm(a.id)?.groupId else null
+    val id = db.upsertAlarm(a)
+    // Moving the last alarm out of a group leaves nothing to keep the group for.
+    if (oldGroup != null && oldGroup != a.groupId) db.deleteEmptyGroups(oldGroup)
     val saved = a.copy(id = id)
     if (saved.enabled) AlarmScheduler.schedule(ctx, saved) else AlarmScheduler.cancel(ctx, id)
     return id
   }
 
+  /** Deletes an alarm, and its group too when it was the last one in it. */
   fun delete(ctx: Context, id: Long) {
     AlarmScheduler.cancel(ctx, id)
-    AlarmDb.get(ctx).deleteAlarm(id)
+    val db = AlarmDb.get(ctx)
+    val group = db.alarm(id)?.groupId
+    db.deleteAlarm(id)
+    if (group != null) db.deleteEmptyGroups(group)
   }
 
   fun setEnabled(ctx: Context, id: Long, enabled: Boolean) {
@@ -84,8 +92,9 @@ object AlarmStore {
     db.upsertGroup(group)
     val members = db.alarms().filter { it.groupId == group.id }
     if (regenerated != null) {
-      for (m in members) delete(ctx, m.id)
+      // New ones first: deleting the last member would delete the group.
       for (a in regenerated) save(ctx, a.copy(id = 0, groupId = group.id, enabled = group.enabled))
+      for (m in members) delete(ctx, m.id)
       return
     }
     for (m in members) {
@@ -187,8 +196,8 @@ object AlarmStore {
 
   /**
    * Deletes an alarm that has rung for the last time: a one-time alarm, or a repeating one whose
-   * dates or end date have all passed. Called once the ring is finished (not while it can still be
-   * snoozed), so a ring in progress can always find its alarm.
+   * dates or end date have all passed. Its group goes with the last alarm in it. Called once the ring
+   * is finished (not while it can still be snoozed), so a ring in progress can always find its alarm.
    */
   fun retireIfFinished(ctx: Context, id: Long) {
     if (id < 0) return

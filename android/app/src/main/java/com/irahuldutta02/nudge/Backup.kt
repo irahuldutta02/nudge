@@ -68,6 +68,8 @@ object Backup {
       if (a.enabled) AlarmScheduler.schedule(ctx, a.copy(id = id))
       added++
     }
+    // A backup can hold an empty group, and a merge can skip every alarm of a new one.
+    groupsAdded = (groupsAdded - db.deleteEmptyGroups()).coerceAtLeast(0)
     return JSONObject().put("alarms", added).put("groups", groupsAdded).put("skipped", skipped)
   }
 }

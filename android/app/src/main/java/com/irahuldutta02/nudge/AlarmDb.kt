@@ -170,6 +170,13 @@ class AlarmDb private constructor(context: Context) : SQLiteOpenHelper(context, 
     writableDatabase.delete("alarm_groups", "id = ?", arrayOf(id.toString()))
   }
 
+  /** Deletes groups without alarms: only [id] if given, otherwise all of them. Returns how many went. */
+  fun deleteEmptyGroups(id: Long? = null): Int {
+    val empty = "NOT EXISTS (SELECT 1 FROM alarms WHERE alarms.group_id = alarm_groups.id)"
+    return if (id == null) writableDatabase.delete("alarm_groups", empty, null)
+    else writableDatabase.delete("alarm_groups", "id = ? AND $empty", arrayOf(id.toString()))
+  }
+
   fun clearAll() {
     writableDatabase.delete("alarms", null, null)
     writableDatabase.delete("alarm_groups", null, null)

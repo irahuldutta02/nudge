@@ -12,6 +12,7 @@ import com.irahuldutta02.nudge.logic.Plan
 import com.irahuldutta02.nudge.logic.Session
 import com.irahuldutta02.nudge.logic.Stopwatch
 import com.irahuldutta02.nudge.logic.dateKey
+import com.irahuldutta02.nudge.logic.roundText
 import com.irahuldutta02.nudge.logic.today
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -74,10 +75,21 @@ object Clocks {
       NotificationHelper.showTimer(ctx, new.timer, now)
     }
     if (force || new.stopwatch != old.stopwatch) NotificationHelper.showStopwatch(ctx, new.stopwatch, now)
-    if (force || new.session != old.session) {
-      arm(ctx, AlarmScheduler.POMODORO_ID, new.session.clock)
-      NotificationHelper.showPomodoro(ctx, new.session, now)
+    if (force || new.session != old.session) arm(ctx, AlarmScheduler.POMODORO_ID, new.session.clock)
+    if (force || new.session != old.session || new.plan.rounds != old.plan.rounds) {
+      NotificationHelper.showPomodoro(ctx, new.session, new.plan.rounds, now)
+      AlarmScheduler.tick(ctx, ClockReceiver.POMODORO_TICK, new.session.clock.running)
     }
+  }
+
+  /** Moves the bar in the Pomodoro notification, about once a minute while the phone is awake. */
+  @Synchronized
+  fun tickPomodoro(ctx: Context) {
+    val s = state(ctx).value
+    val now = System.currentTimeMillis()
+    if (!s.session.clock.running || s.session.clock.remaining(now) == 0L || !NotificationHelper.pomodoroShown(ctx)) return
+    NotificationHelper.showPomodoro(ctx, s.session, s.plan.rounds, now)
+    AlarmScheduler.tick(ctx, ClockReceiver.POMODORO_TICK, true)
   }
 
   private fun arm(ctx: Context, id: Long, c: Countdown?) =
@@ -182,6 +194,8 @@ object Clocks {
     )
   }
 
+  fun pomodoroText(ctx: Context) = state(ctx).value.let { roundText(it.session, it.plan.rounds) }
+
   fun snoozeText(ctx: Context, alarm: Alarm) = when (alarm.id) {
     AlarmScheduler.TIMER_ID -> "Add 1 min"
     AlarmScheduler.POMODORO_ID -> "Start ${alarm.snoozeMinutes} min ${if (state(ctx).value.session.phase == Phase.FOCUS) "focus" else "break"}"
@@ -261,6 +275,8 @@ class ClockReceiver : BroadcastReceiver() {
       STOPWATCH_LAP -> Clocks.lap(ctx)
       POMODORO_TOGGLE -> Clocks.togglePomodoro(ctx)
       POMODORO_SKIP -> Clocks.skipPhase(ctx)
+      POMODORO_END -> Clocks.resetPomodoro(ctx)
+      POMODORO_TICK -> Clocks.tickPomodoro(ctx)
     }
   }
 
@@ -272,5 +288,7 @@ class ClockReceiver : BroadcastReceiver() {
     const val STOPWATCH_LAP = "stopwatch.lap"
     const val POMODORO_TOGGLE = "pomodoro.toggle"
     const val POMODORO_SKIP = "pomodoro.skip"
+    const val POMODORO_END = "pomodoro.end"
+    const val POMODORO_TICK = "pomodoro.tick"
   }
 }

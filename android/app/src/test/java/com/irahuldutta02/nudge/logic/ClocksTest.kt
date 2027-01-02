@@ -63,6 +63,14 @@ class ClocksTest {
   }
 
   @Test
+  fun roundTextFollowsTheCycle() {
+    val plan = Plan(rounds = 2)
+    var s = Session(Phase.FOCUS, 1, plan.clock(Phase.FOCUS))
+    val seen = List(4) { roundText(s, plan.rounds).also { s = s.next(plan) } }
+    assertEquals(listOf("Session 1 of 2", "Session 1 of 2 done", "Session 2 of 2", "All 2 sessions done"), seen)
+  }
+
+  @Test
   fun formats() {
     assertEquals("0:00", formatLeft(0))
     assertEquals("0:01", formatLeft(1))

@@ -6,12 +6,16 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Build
 import android.text.format.DateFormat
+import androidx.core.app.NotificationCompat
 import com.irahuldutta02.nudge.logic.Countdown
+import com.irahuldutta02.nudge.logic.Phase
 import com.irahuldutta02.nudge.logic.Session
 import com.irahuldutta02.nudge.logic.Stopwatch
 import com.irahuldutta02.nudge.logic.formatClock
 import com.irahuldutta02.nudge.logic.formatLeft
+import com.irahuldutta02.nudge.logic.roundText
 import java.util.Date
 
 object NotificationHelper {
@@ -70,6 +74,9 @@ object NotificationHelper {
     return PendingIntent.getActivity(ctx, tab, launch, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
   }
 
+  private fun clockAction(ctx: Context, action: String): PendingIntent =
+    PendingIntent.getBroadcast(ctx, 0, Intent(ctx, ClockReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
+
   /**
    * A quiet notification with a time that the system keeps counting, so nothing of ours has to run.
    * [base] is the moment it counts down to or up from; null shows [text] only.
@@ -87,10 +94,7 @@ object NotificationHelper {
       .setContentIntent(openApp(ctx, tab))
       .setShowWhen(base != null)
     if (base != null) b.setWhen(base).setUsesChronometer(true).setChronometerCountDown(down)
-    for ((label, action) in actions) {
-      val pi = PendingIntent.getBroadcast(ctx, 0, Intent(ctx, ClockReceiver::class.java).setAction(action), PendingIntent.FLAG_IMMUTABLE)
-      b.addAction(Notification.Action.Builder(null, label, pi).build())
-    }
+    for ((label, action) in actions) b.addAction(Notification.Action.Builder(null, label, clockAction(ctx, action)).build())
     ctx.getSystemService(NotificationManager::class.java).notify(id, b.build())
   }
 
@@ -117,14 +121,52 @@ object NotificationHelper {
     )
   }
 
-  fun showPomodoro(ctx: Context, s: Session, now: Long) {
-    if (s.clock.fresh || s.clock.remaining(now) == 0L) return hide(ctx, POMODORO_NOTIFICATION_ID)
-    showClock(
-      ctx, POMODORO_NOTIFICATION_ID, 3, if (s.clock.running) s.phase.title else "${s.phase.title} paused",
-      s.clock.endAt?.let { "Ends at ${timeText(ctx, it)}" } ?: "${formatLeft(s.clock.left)} left", s.clock.endAt, true,
-      listOf((if (s.clock.running) "Pause" else "Resume") to ClockReceiver.POMODORO_TOGGLE, "Skip" to ClockReceiver.POMODORO_SKIP),
-    )
+  /**
+   * The running Pomodoro as a Live Update (Android 16): the phone shows it at the top of the shade and
+   * lock screen, and as a countdown in the status bar. Older versions get the same content with a plain
+   * progress bar. The system counts the time; [Clocks.tickPomodoro] moves the bar.
+   */
+  fun showPomodoro(ctx: Context, s: Session, rounds: Int, now: Long) {
+    val c = s.clock
+    if (c.fresh || c.remaining(now) == 0L) return hide(ctx, POMODORO_NOTIFICATION_ID)
+    ensureChannels(ctx)
+    val accent = ctx.getSharedPreferences("nudge_prefs", Context.MODE_PRIVATE).getInt("ring_accent", 0)
+      .takeIf { it != 0 } ?: ctx.getColor(android.R.color.system_accent1_500)
+    val b = NotificationCompat.Builder(ctx, CHANNEL_CLOCKS)
+      .setSmallIcon(R.drawable.ic_stat_nudge)
+      // The title is all that shows beside the bar while folded, so the time left goes there when nothing counts.
+      .setContentTitle(if (c.running) s.phase.title else "${s.phase.title} paused \u00B7 ${formatLeft(c.left)} left")
+      .setContentText(listOfNotNull(c.endAt?.let { "Ends at ${timeText(ctx, it)}" }, roundText(s, rounds)).joinToString(" \u00B7 "))
+      .setColor(accent)
+      .setCategory(NotificationCompat.CATEGORY_ALARM)
+      .setOngoing(true)
+      .setOnlyAlertOnce(true)
+      .setRequestPromotedOngoing(true)
+      .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+      .setContentIntent(openApp(ctx, 3))
+      .setShowWhen(c.running)
+      .addAction(0, if (c.running) "Pause" else "Resume", clockAction(ctx, ClockReceiver.POMODORO_TOGGLE))
+      .addAction(0, if (s.phase == Phase.FOCUS) "Skip" else "Skip break", clockAction(ctx, ClockReceiver.POMODORO_SKIP))
+    if (c.endAt != null) b.setWhen(c.endAt).setUsesChronometer(true).setChronometerCountDown(true)
+    else b.setShortCriticalText(formatLeft(c.left)).addAction(0, "End", clockAction(ctx, ClockReceiver.POMODORO_END))
+
+    val total = (c.total / 1000).toInt().coerceAtLeast(1)
+    val done = ((c.total - c.remaining(now)) / 1000).toInt().coerceIn(0, total)
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA) {
+      b.setStyle(
+        NotificationCompat.ProgressStyle()
+          .addProgressSegment(NotificationCompat.ProgressStyle.Segment(total).setColor(accent))
+          .setProgress(done),
+      )
+    } else {
+      b.setProgress(total, done, false)
+    }
+    ctx.getSystemService(NotificationManager::class.java).notify(POMODORO_NOTIFICATION_ID, b.build())
   }
+
+  /** False once the user has swiped it away, so it is not brought back just to move its bar. */
+  fun pomodoroShown(ctx: Context) =
+    ctx.getSystemService(NotificationManager::class.java).activeNotifications.any { it.id == POMODORO_NOTIFICATION_ID }
 
   /** A countdown ended without anyone hearing it: during another alarm, with the phone off, or unanswered. */
   fun postFinished(ctx: Context, id: Long) {

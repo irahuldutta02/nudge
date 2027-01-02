@@ -49,6 +49,13 @@ data class Session(val phase: Phase, val round: Int, val clock: Countdown) {
   fun fit(plan: Plan) = copy(round = round.coerceAtMost(plan.rounds), clock = if (clock.fresh) plan.clock(phase) else clock)
 }
 
+/** Where a session is in its cycle: "Session 2 of 4", then "Session 2 of 4 done" during the break after it. */
+fun roundText(s: Session, rounds: Int) = when (s.phase) {
+  Phase.FOCUS -> "Session ${s.round} of $rounds"
+  Phase.BREAK -> "Session ${s.round} of $rounds done"
+  Phase.LONG_BREAK -> "All $rounds sessions done"
+}
+
 /** "4:05" or "1:04:05". */
 fun formatClock(ms: Long): String {
   val s = ms / 1000

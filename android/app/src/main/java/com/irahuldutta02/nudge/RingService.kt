@@ -87,7 +87,7 @@ class RingService : Service() {
     val b = Notification.Builder(this, NotificationHelper.CHANNEL_RING)
       .setSmallIcon(R.drawable.ic_stat_nudge)
       .setContentTitle(NotificationHelper.title(alarm))
-      .setContentText(NotificationHelper.timeText(this))
+      .setContentText(if (alarm.id == AlarmScheduler.POMODORO_ID) Clocks.pomodoroText(this) else NotificationHelper.timeText(this))
       .setCategory(Notification.CATEGORY_ALARM)
       .setOngoing(true)
       .setContentIntent(open)

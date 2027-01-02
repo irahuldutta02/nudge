@@ -39,6 +39,9 @@ class MainActivity : ComponentActivity() {
     // Alarms are kept by the system alarm service; re-arm them whenever the app opens.
     lifecycleScope.launch(Dispatchers.IO) {
       runCatching { AlarmScheduler.scheduleAll(applicationContext) }
+      // Older versions kept a group after its last alarm was used up.
+      val removed = runCatching { AlarmDb.get(applicationContext).deleteEmptyGroups() }.getOrDefault(0)
+      if (removed > 0) AlarmRepository.refresh(applicationContext)
     }
   }
 
